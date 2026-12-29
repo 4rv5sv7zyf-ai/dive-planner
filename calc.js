@@ -18,7 +18,7 @@ eng(cfg) {
   const N = [[5,1.1696,0.5578],[8,1,0.6514],[12.5,0.8618,0.7222],[18.5,0.7562,0.7825],[27,0.62,0.8126],[38.3,0.5043,0.8434],[54.3,0.441,0.8693],[77,0.4,0.891],[109,0.375,0.9092],[146,0.35,0.9222],[187,0.3295,0.9319],[239,0.3065,0.9403],[305,0.2835,0.9477],[390,0.261,0.9544],[498,0.248,0.9602],[635,0.2327,0.9653]];
   const H = [[1.88,1.6189,0.477],[3.02,1.383,0.5747],[4.72,1.1919,0.6527],[6.99,1.0458,0.7223],[10.21,0.922,0.7582],[14.48,0.8205,0.7957],[20.53,0.7305,0.8279],[29.11,0.6502,0.8553],[41.2,0.595,0.8757],[55.19,0.5545,0.8903],[70.69,0.5333,0.8997],[90.34,0.5189,0.9073],[115.29,0.5181,0.9122],[147.42,0.5176,0.9171],[188.24,0.5172,0.9217],[240.03,0.5119,0.9267]];
   const SP = 1.013 * Math.pow(1 - 2.25577e-5 * cfg.alt, 5.25588), K = cfg.fr ? 0.0981 : 0.1005, W = 0.0627, P = (d) => SP + d * K, GL = cfg.gl / 100, GH = cfg.gh / 100, LAST = cfg.last, ST = cfg.st, MT = cfg.mt / 60;
-  const mod = (o) => { const m = ((LAST === 6 ? 1.62 : 1.6) / o - SP) / K, g = Math.floor(m / 3) * 3; return g > LAST ? g : m >= LAST ? LAST : 0; };
+  const mod = (o) => { const m = ((LAST === 6 || o > 0.99 ? 1.62 : 1.6) / o - SP) / K, g = Math.floor(m / 3) * 3; return g > LAST ? g : m >= LAST ? LAST : 0; };
   const BOTTOM = { n: '32%', o: cfg.o1 / 100, h: cfg.he / 100 }, mk = (n, o, h, sw) => { const m = mod(o); return { n, o, h, d: sw ? Math.min(m, sw <= LAST ? LAST : Math.max(LAST, Math.floor(sw / 3) * 3)) : m }; }, D50 = mk('50%', cfg.o2 / 100, cfg.h2 / 100, cfg.s2), D100 = mk('100%', cfg.o3 / 100, cfg.h3 / 100, cfg.s3);
   const one = (p, h, a, b, m, f) => { const k = Math.LN2 / h, r = (b - a) * K / m * f, q = (P(a) - W) * f; return q + r * (m - 1 / k) - (q - p - r / k) * Math.exp(-k * m); };
   const LP = (p, h, q0, q1, m, f) => { const k = Math.LN2 / h, r = (q1 - q0) * f / m, q = q0 * f; return q + r * (m - 1 / k) - (q - p - r / k) * Math.exp(-k * m); }, o2of = (d, g) => g.n === 'LOOP' && cfg.semi ? scf(d, g.o) : g.n === 'LOOP' ? Math.min(P(d), Math.max(g.s, P(d) * g.o)) : P(d) * g.o, scf = (d, o) => { if (cfg.ut === 'Oxygen') return P(d) * o; const V = cfg.vo2, Q = cfg.ut === 'Active' ? cfg.sq : V * 25 * P(d) / cfg.sr2; return P(d) * Math.max(0.02, (Q * o - V) / Math.max(0.5, Q - V)); }, inr = (d, g) => cfg.semi ? (P(d) - W) * Math.max(0, 1 - scf(d, g.o) / P(d)) : Math.max(0, P(d) - W - g.s);
@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.3', FLOOR = 10, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.4', FLOOR = 10, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -87,7 +87,7 @@ const DEF = {
   mode: 'oc', type: 'open', way: 'set', margin: 0, ret: 5, mark: null, tanks: 'Sidemount',
   levels: [{ d: 40, t: 30, on: true, n: '' }], bottom: { o: 21, h: 35, v: 22.2, bar: 200 }, deco: [{ o: 50, h: 0, v: 11.1, bar: 200, sw: 0 }],
   res: { k: 'thirds', bar: 70, pct: 40, mr: 20, mt: 1 }, resd: null, tra: { k: 'auto', d: 0 }, // tra: travel gas, 'auto', 'none' or a carried gas such as '50/0', and the depth to leave it (0: its deepest safe depth by oxygen; gas density never decides a switch). resd: rule for the deco gases; null means the same as res
-  set: { gl: 40, gh: 80, last: 6, st: 3, mt: 60, fs: false, tv: false, dr: 18, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
+  set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: false, tv: false, dr: 18, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
   ccr: { dl: { o: 21, h: 35 }, ut: 'Electronic', vd: 3, vo: 3, bard: 200, baro: 200, spa: 0.7, spb: 1.3, spc: 1.3, sps: [], brw: 50, brd: 25, stl: 10, lpv: 5, mc: 2, df: 1, wl: 10, su: 5, wf: 'Diluent', sf: 'Own bottle', rx: 1.5, scr: 180, mbo: 'Moderate', mde: 'Rest' },
 };
 
@@ -101,7 +101,7 @@ const clean = (p) => {
   const out = { ...DEF, ...p, levels: lv, ret: N(p.ret, 0, 1440, DEF.ret), bottom: tank(p.bottom, DEF.bottom), deco: (p.deco || []).map((g) => ({ ...tank(g, DEF.deco[0]), sw: N(g.sw, 0, 200, 0) })), res: rule(p.res, p.mode === 'ccr' ? RULES.filter((x) => x !== 'min') : RULES) };
   out.resd = rule(p.resd || { ...out.res, k: ['min', 'sixths'].includes(out.res.k) ? 'thirds' : out.res.k }, RULESD);
   out.tra = { k: p.tra && typeof p.tra.k === 'string' ? p.tra.k : 'none', d: N(p.tra && p.tra.d, 0, 100, 0) }; // a plan without it was made before 0.6.0
-  // The speeds start at 18 m/min down and 10 m/min up on every part, as Shearwater computers and their planner count them (owner, 30 December 2026). A plan without `fin` was made before that and keeps its 1 m/min from the last stop.
+  // The speeds start at 18 m/min down and 10 m/min up on every part, as Shearwater computers and their planner count them, last stop at 3 m like their factory setting (owner, 30 December 2026). A plan without `fin` was made before that and keeps its 1 m/min from the last stop.
   out.set = { ...D, ...S, gl: N(S.gl, 5, 100, D.gl), gh: N(S.gh, 5, 100, D.gh), last: N(S.last, 1, 30, D.last), st: N(S.st, 1, 10, D.st), mt: N(S.mt, 1, 600, D.mt), ck: N(S.ck, 0, 60, 0), ckd: N(S.ckd, 1, 20, D.ckd), dr: N(S.dr, 1, 60, D.dr), ar: N(S.ar, 1, 30, D.ar), sr: N(S.sr, 1, 30, D.sr), fin: S.fin === undefined && p.set ? 1 : N(S.fin, 0.5, 30, D.fin), adp: S.adp === true, alt: N(S.alt, 0, 5000, 0), rb: N(S.rb, 1, 200, D.rb), rd: N(S.rd, 1, 200, D.rd), po: N(S.po, 0.5, 2, D.po), nl: N(S.nl, 5, 100, D.nl), icd: N(S.icd, 0, 500, D.icd), cns: N(S.cns, 1, 1000, D.cns), otu: N(S.otu, 1, 5000, D.otu), ab: { ...D.ab, ...A, c: N(A.c, 0, 1000, D.ab.c), r: N(A.r, 0, 1440, 0), i: N(A.i, 1, 600, D.ab.i), b: N(A.b, 1, 60, D.ab.b), s: N(A.s, 0.2, 1.6, D.ab.s) } };
   out.set.gl = Math.min(out.set.gl, out.set.gh); // low above high is not a setting
   out.ccr = { ...Q, ...q, dl: mix(q.dl, Q.dl) }; for (const [k, lo, hi] of [['vd', 0.5, 50], ['vo', 0.5, 50], ['bard', 1, 400], ['baro', 1, 400], ['spa', 0.2, 1.6], ['spb', 0.2, 1.6], ['spc', 0.2, 1.6], ['brw', 1, 300], ['brd', 1, 300], ['stl', 0, 600], ['lpv', 0, 30], ['mc', 0, 100], ['df', 0, 100], ['wl', 0, 200], ['su', 0, 200], ['rx', 1, 20], ['scr', 0, 5000]]) out.ccr[k] = N(q[k], lo, hi, Q[k]);
