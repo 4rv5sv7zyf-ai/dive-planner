@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.5', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.6', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -308,6 +308,8 @@ function warnings(p0, a) {
     if ((cc || j || (d.tra && d.tra.i !== null)) && lo < 0.18 - 1e-9) W(all ? 1 : 0, (cc ? 'Bailout ' : '') + t.n + ' gives only ' + lo.toFixed(2) + ' bar of oxygen at ' + ld + ' m' + (all ? ', where this plan still breathes it.' : ', and you would breathe it there after losing a deco gas.')); });
   if (D > 55 && !B.h && !cc) W(1, gasName(B) + ' deeper than 55 m. Add helium for this depth.');
   d.deco.forEach((g, i) => { if (g.o < p.bottom.o) W(1, 'Deco gas ' + d.tanks[i + 1].n + ' has less oxygen than the ' + (cc ? 'bailout' : 'bottom') + ' gas. Check the mix.'); });
+  // Bailout with much more helium than the diluent: helium goes in faster than nitrogen comes out, so the ceiling can rise at the first stops. Both other planners give the same stops, so the schedule stays and the diver is warned.
+  if (cc) d.tanks.forEach((t) => { if (t.g.h - q.dl.h > 20) W(0, 'Bailout gas ' + t.n + ' has much more helium than the diluent ' + gasName(q.dl) + '. Helium goes in faster than nitrogen comes out, so during the first stops your ceiling can move a little deeper than you are. Choose a bailout gas closer to the diluent.'); });
   a.tanks.forEach((t, j) => { if (j && !cc && !(t.end[0].used > 0.5)) W(2, t.n + ' is never breathed on this dive.'); });
   a.rows.forEach((z, i) => { if (z.ph !== 'Gas switch' || D < p.set.icd || !i) return; const y = a.rows[i - 1].g, h = 100 * (y.h - z.g.h), n = 100 * ((1 - z.g.o - z.g.h) - (1 - y.o - y.h)); if (y.h > 0.005 && (n > 20 || h > 15)) W(0, 'Switch at ' + z.d + ' m: helium down ' + Math.round(h) + ' points, nitrogen up ' + Math.max(0, Math.round(n)) + ' points. Risk of inner ear bends.'); });
   return w.sort((x, y) => (x.s === 1 ? 0 : x.s === 0 ? 1 : 2) - (y.s === 1 ? 0 : y.s === 0 ? 1 : 2));
