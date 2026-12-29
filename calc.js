@@ -46,7 +46,7 @@ eng(cfg) {
     if (cfg.trg) g = cfg.trg; if (cfg.ck > 0 && cfg.ckd > 0) { const s = Math.min(cfg.ckd, Ls[0].d); go(s, s / cfg.dr, 'Descent'); go(s, cfg.ck, 'Safety check'); }
     const r1 = run; if (cfg.trg) { const s = Math.max(cur, Math.min(cfg.trd, Ls[0].d)); go(s, (s - cur) / cfg.dr, 'Descent'); g = BOTTOM; rows.push({ ph: 'Switch', d: s, m: 0, r: run, o: o2of(s, g), g, u: 0, c: rows.length ? rows[rows.length - 1].c : 0 }); }
     for (const q of Ls) { const r0 = q === Ls[0] ? r1 : run; if (q.d > cur) { for (const z of cfg.cc ? CS.filter((y) => y.d > cur && y.d < q.d) : []) go(z.d, (z.d - cur) / cfg.dr, 'Descent'); go(q.d, (q.d - cur) / cfg.dr, 'Descent'); } else if (q.d < cur) go(q.d, (cur - q.d) / cfg.ar, 'Ascent'); if (q.turn) { turnT = run; if (bail) goB(); } go(q.d, cfg.tv ? Math.max(0.5, q.t - (run - r0)) : q.t, 'Level'); } const d = cur;
-    const leave = run; onWay = false; setS(); if (bail && outT < 0 && !assumed) goB();
+    const leave = run; onWay = false; setS(); if (bail && outT < 0 && !assumed) goB(); FA = SP + 1; mark();
     const at = (s) => s <= LAST ? 0 : Math.max(0, (Math.ceil(s / ST - 1e-9) - 1) * ST);
     const sw = (s) => { const q = deco.filter((z) => s <= z.d).pop(); if (q && q !== g) { if (g.n === 'LOOP') { outT = run; if (assumed) assumed = s; } g = q; return true; } if (g.n === 'LOOP') { const y = (cfg.dbl || []).filter((z) => s <= z.d && z.h < g.h - 1e-9).pop(); if (y) { g.o = y.o; g.h = y.h; rows.push({ ph: 'Diluent switch', d: s, m: 0, r: run, o: o2of(s, g), g: { ...g }, u: 0, c: 0 }); } } return false; };
     const c0 = (line(x) - SP) / K, need0 = (ceil(seg(x, cur, 0, cur / cfg.ar, g), GH) - SP) / K > 0;
@@ -74,7 +74,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.1', FLOOR = 10, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.2', FLOOR = 10, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
