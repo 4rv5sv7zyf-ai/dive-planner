@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.5', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.6', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -246,14 +246,19 @@ class Dive {
     for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc), g = this.cc ? Math.max(r.gAsc, this.run(L, 0, i, true).gAsc) : r.gAsc; x = Math.max(x, this.need(back, i < 0 ? this.keep(back, L, R).asc : FLOOR, g)); if (i < 0 && this.split1) x = Math.max(x, this.need(this.rest(), FLOOR, r.gAsc)); }
     return x;
   }
+  // Every deco tank passes after this dive: its reserve with nothing lost, 10 bar with any one gas lost, and every way up is possible
+  others(L) { const R = this.R(this.sum(L)); for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc); if (r.over || r.assumed || r.brk > 0.05 || this.thin(r)) return false; if (this.tanks.some((t, j) => j && t.i !== i && this.bar(t, r.used[t.key]) < (i < 0 ? this.keep(t, L, R).ret : FLOOR) - 1e-9)) return false; } return true; }
   // Table for the Personal Slate (owner, 30 December 2026): the lowest Ascent pressure for several TTS values up to Max TTS, for staying longer when the computer shows less TTS than planned.
   // A row covers every dive whose TTS is under the next whole minute, and the first one after it. Staying longer often means shallower, and there the same TTS can need more gas
-  // (up to 29 bar in 765 plans, mostly 1 to 3), so the level is also tried 3, 6, 9 and 12 m shallower, up to 30 min longer. So the last row can be over press(k).asc.
-  ladder(k) {
+  // (up to 29 bar in 765 plans, mostly 1 to 3), so every metre up to 12 m shallower is tried too, up to 30 min longer. So the last row can be over press(k).asc.
+  ladder(k, stay = 30) {
     const g = this.longest(k); if (!g.t || g.t < this.L[k].t) return []; const all = []; for (let t = g.from; t <= g.t; t++) all.push({ tts: this.loopTts(this.Lk(k, t)), x: this.ascNeed(k, t) });
     const M = Math.floor(g.tts + 1e-6), T = Math.floor(this.loopTts(this.Lk(k, this.L[k].t)) + 1e-6), at = (v) => { let x = 0, next = null; for (const z of all) if (z.tts < v + 1) x = Math.max(x, z.x); else if (!next || z.tts < next.tts) next = z; return Math.max(x, next ? next.x : 0); }, D = this.L[k].d, more = [];
-    for (const m of [3, 6, 9, 12]) { if (D - m < 9) break; const e = new Dive({ ...this.p, levels: this.L.map((l, i) => i === k ? { d: D - m, t: l.t } : l) }); for (let t = 1; t <= this.L[k].t + 30; t++) { const q = e.loopTts(e.Lk(k, t)); if (q >= M + 1) break; more.push({ tts: q, x: e.ascNeed(k, t) }); } }
-    const st = M - T > 25 ? 10 : 5, l = []; for (let v = Math.ceil(M / st) * st - st; v > 0 && l.length < 5 && v > T - st; v -= st) l.unshift(v); return l.concat(M).map((v) => ({ tts: v, x: Math.max(v === M ? Math.max(...all.map((z) => z.x)) : at(v), ...more.filter((z) => z.tts < v + 1).map((z) => z.x)) }));
+    // A depth counts only while every deco tank and every lost gas case still passes there for the whole stay; the first metre that fails ends the search. l.up: how many metres shallower the table covers.
+    let up = 0; for (let m = 1; m <= 12 && D - m >= 9; m++) { const e = new Dive({ ...this.p, levels: this.L.map((l, i) => i === k ? { d: D - m, t: l.t } : l) }), one = []; let ok = true;
+      for (let t = g.from; ok && t <= this.L[k].t + stay; t++) { const L = e.Lk(k, t), q = e.loopTts(L); if (q >= M + 1) break; ok = e.others(L); if (ok) one.push({ tts: q, x: e.ascNeed(k, t) }); }
+      if (!ok) break; up = m; more.push(...one); }
+    const st = M - T > 25 ? 10 : 5, l = []; for (let v = Math.ceil(M / st) * st - st; v > 0 && l.length < 5 && v > T - st; v -= st) l.unshift(v); const o = l.concat(M).map((v) => ({ tts: v, x: Math.max(v === M ? Math.max(...all.map((z) => z.x)) : at(v), ...more.filter((z) => z.tts < v + 1).map((z) => z.x)) })); o.up = up; return o;
   }
   // Oxygen clock at the end of the dive as planned
   oxy(L) { const r = this.run(L, 0, -1, false, true), z = this.c.tox(r, this.cfg); return { cns: z[1], otu: z[2] }; }
