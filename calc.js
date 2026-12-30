@@ -22,22 +22,22 @@ eng(cfg) {
   const BOTTOM = { n: '32%', o: cfg.o1 / 100, h: cfg.he / 100 }, mk = (n, o, h, sw) => { const m = mod(o); return { n, o, h, d: sw ? Math.min(m, sw <= LAST ? LAST : Math.max(LAST, Math.floor(sw / 3) * 3)) : m }; }, D50 = mk('50%', cfg.o2 / 100, cfg.h2 / 100, cfg.s2), D100 = mk('100%', cfg.o3 / 100, cfg.h3 / 100, cfg.s3);
   const one = (p, h, a, b, m, f) => { const k = Math.LN2 / h, r = (b - a) * K / m * f, q = (P(a) - W) * f; return q + r * (m - 1 / k) - (q - p - r / k) * Math.exp(-k * m); };
   const LP = (p, h, q0, q1, m, f) => { const k = Math.LN2 / h, r = (q1 - q0) * f / m, q = q0 * f; return q + r * (m - 1 / k) - (q - p - r / k) * Math.exp(-k * m); }, o2of = (d, g) => g.n === 'LOOP' && cfg.semi ? scf(d, g.o) : g.n === 'LOOP' ? Math.min(P(d), Math.max(g.s, P(d) * g.o)) : P(d) * g.o, scf = (d, o) => { if (cfg.ut === 'Oxygen') return P(d) * o; const V = cfg.vo2, Q = cfg.ut === 'Active' ? cfg.sq : V * 25 * P(d) / cfg.sr2; return P(d) * Math.max(0.02, (Q * o - V) / Math.max(0.5, Q - V)); }, inr = (d, g) => cfg.semi ? (P(d) - W) * Math.max(0, 1 - scf(d, g.o) / P(d)) : Math.max(0, P(d) - W - g.s);
-  const lseg = (x, a, b, m, g) => { const n = a === b ? 1 : Math.max(1, Math.ceil(m * 4)), z = g.h / Math.max(0.001, 1 - g.o); for (let i = 0; i < n; i++) { const q0 = inr(a + (b - a) * i / n, g), q1 = inr(a + (b - a) * (i + 1) / n, g); x = x.map((c, j) => [LP(c[0], N[j][0], q0, q1, m / n, 1 - z), LP(c[1], H[j][0], q0, q1, m / n, z)]); } return x; };
-  const seg = (x, a, b, m, g) => m <= 0 ? x : g.n === 'LOOP' ? lseg(x, a, b, m, g) : x.map((c, i) => [one(c[0], N[i][0], a, b, m, 1 - g.o - g.h), one(c[1], H[i][0], a, b, m, g.h)]);
-  const ceil = (x, g) => Math.max(...x.map((c, i) => { const p = c[0] + c[1], a = (c[0] * N[i][1] + c[1] * H[i][1]) / p, b = (c[0] * N[i][2] + c[1] * H[i][2]) / p; return (p - a * g) / (g / b - g + 1); }));
-  const gfl = (y, FA) => Math.max(0, ...y.map((c, i) => { const p = c[0] + c[1], a = (c[0] * N[i][1] + c[1] * H[i][1]) / p, b = (c[0] * N[i][2] + c[1] * H[i][2]) / p, m0 = SP + (SP / b + a - SP) * GH, m1 = FA + (FA / b + a - FA) * GL; return m0 < m1 ? SP + (p - m0) * (FA - SP) / (m1 - m0) : 0; }));
+  const lseg = (x, a, b, m, g) => { const n = a === b ? 1 : Math.max(1, Math.ceil(m * 4)), z = g.h / Math.max(0.001, 1 - g.o); for (let i = 0; i < n; i++) { const q0 = inr(a + (b - a) * i / n, g), q1 = inr(a + (b - a) * (i + 1) / n, g); x = x.map((c, j) => [LP(c[0], N[j % 16][0], q0, q1, m / n, 1 - z), LP(c[1], H[j % 16][0], q0, q1, m / n, z)]); } return x; };
+  const seg = (x, a, b, m, g) => m <= 0 ? x : g.n === 'LOOP' ? lseg(x, a, b, m, g) : x.map((c, i) => [one(c[0], N[i % 16][0], a, b, m, 1 - g.o - g.h), one(c[1], H[i % 16][0], a, b, m, g.h)]);
+  const ceil = (x, g) => Math.max(...x.map((c, i) => { const p = c[0] + c[1], a = (c[0] * N[i % 16][1] + c[1] * H[i % 16][1]) / p, b = (c[0] * N[i % 16][2] + c[1] * H[i % 16][2]) / p; return (p - a * g) / (g / b - g + 1); }));
+  const gfl = (y, FA) => Math.max(0, ...y.map((c, i) => { const p = c[0] + c[1], a = (c[0] * N[i % 16][1] + c[1] * H[i % 16][1]) / p, b = (c[0] * N[i % 16][2] + c[1] * H[i % 16][2]) / p, m0 = SP + (SP / b + a - SP) * GH, m1 = FA + (FA / b + a - FA) * GL; return m0 < m1 ? SP + (p - m0) * (FA - SP) / (m1 - m0) : 0; }));
     const plan = (Ls, deco, log, rb = 12, rd = 11, bail = null) => {
-    let x = cfg.x0 ? cfg.x0.map((v) => v.slice()) : N.map(() => [0.7902 * (SP - W), 0]), cur = 0, run = 0, g = cfg.cc ? { n: 'LOOP', o: cfg.do1 / 100, h: cfg.dh1 / 100, s: cfg.spa } : BOTTOM, F = 0, FA = SP + 1, over = 0, brk = 0, onWay = true, mx = 0, atStop = false, cns = cfg.cns0 || 0, outT = -1, setT = -1, assumed = 0, lp = 0;
+    let x = cfg.x0 ? cfg.x0.map((v) => v.slice()) : N.map(() => [0.7902 * (SP - W), 0]), cur = 0, run = 0, g = cfg.cc ? { n: 'LOOP', o: cfg.do1 / 100, h: cfg.dh1 / 100, s: cfg.spa } : BOTTOM, F = 0, FA = SP + 1, FB = SP + 1, over = 0, brk = 0, onWay = true, mx = 0, atStop = false, cns = cfg.cns0 || 0, outT = -1, setT = -1, assumed = 0, lp = 0;
     const Dp = Math.max(...Ls.map((q) => q.d)), CS = (cfg.sps || []).slice().sort((a, b) => a.d - b.d), AB = cfg.ab;
     const setS = () => { if (g.n !== 'LOOP') return; const f = CS.filter((q) => q.d <= mx + 1e-6).pop(); g.s = atStop ? cfg.spc : f ? f.v : mx >= Dp - 1e-6 ? cfg.spb : cfg.spa; };
     const rateB = (m) => { if (setT < 0) return cfg.brw; const h = Math.min(m, Math.max(0, setT + cfg.stl - run)); return (cfg.brw * h + cfg.brd * (m - h)) / m; };
     const used = { '32%': 0, '50%': 0, '100%': 0, D2: 0, D3: 0 }, stops = [], rows = [];
-    const line = (y) => gfl(y, Math.max(FA, ceil(y, GL))), mark = () => { FA = Math.max(FA, ceil(x, GL)); if (onWay) brk = Math.max(brk, (line(x) - P(cur)) / K); };
+    const two = x.length > 16, A = (y) => two ? y.slice(0, 16) : y, line = (y) => two ? Math.max(gfl(A(y), Math.max(FA, ceil(A(y), GL))), gfl(y.slice(16), Math.max(FB, ceil(y.slice(16), GL)))) : gfl(y, Math.max(FA, ceil(y, GL))), mark = () => { FA = Math.max(FA, ceil(A(x), GL)); if (two) FB = Math.max(FB, ceil(x.slice(16), GL)); if (onWay) brk = Math.max(brk, (line(x) - P(cur)) / K); };
     const go = (to, m, ph) => {
       if (ph !== 'Air break') setS();
       if (m <= 0) return;
       if (outT >= 0 && setT < 0 && ph === 'Stop') setT = run; const rate = g.n === 'LOOP' ? 0 : outT >= 0 ? rateB(m) : ph === 'Descent' || ph === 'Level' || ph === 'Safety check' ? rb : rd, before = used[g.n], P0 = cur; cns += m / this.cnsM(o2of((cur + to) / 2, g)) * 100;
-      if (log) { const n = Math.max(1, Math.ceil(m * 2)); for (let i = 0; i < n; i++) { const a = cur + (to - cur) * i / n, b = cur + (to - cur) * (i + 1) / n; x = seg(x, a, b, m / n, g); log({ v: x.map((c, i) => { const q = c[0] + c[1], A = (c[0] * N[i][1] + c[1] * H[i][1]) / q, B = (c[0] * N[i][2] + c[1] * H[i][2]) / q; return (q - P(b)) / (A + P(b) / B - P(b)) / GH; }), t: run + m * (i + 1) / n, d: b, c: Math.max(0, (line(x) - SP) / K), g: g.n, m: m / n, o: o2of((a + b) / 2, g), p: { ...used, [g.n]: before + rate * P((P0 + b) / 2) * m * (i + 1) / n } }); } }
+      if (log) { const n = Math.max(1, Math.ceil(m * 2)); for (let i = 0; i < n; i++) { const a = cur + (to - cur) * i / n, b = cur + (to - cur) * (i + 1) / n; x = seg(x, a, b, m / n, g); log({ v: A(x).map((c, i) => { const q = c[0] + c[1], A = (c[0] * N[i][1] + c[1] * H[i][1]) / q, B = (c[0] * N[i][2] + c[1] * H[i][2]) / q; return (q - P(b)) / (A + P(b) / B - P(b)) / GH; }), t: run + m * (i + 1) / n, d: b, c: Math.max(0, (line(x) - SP) / K), g: g.n, m: m / n, o: o2of((a + b) / 2, g), p: { ...used, [g.n]: before + rate * P((P0 + b) / 2) * m * (i + 1) / n } }); } }
       else x = seg(x, cur, to, m, g);
       used[g.n] += rate * P((cur + to) / 2) * m; run += m; cur = to; mark(); mx = Math.max(mx, to); if (g.n === 'LOOP') lp += m;
       rows.push({ ph, d: to, m, r: run, o: o2of(to, g), g: g.n === 'LOOP' ? { ...g } : g, u: used[g.n] - before, c: Math.max(0, (line(x) - SP) / K) });
@@ -47,7 +47,7 @@ eng(cfg) {
     const r1 = run; if (cfg.trg) { const s = Math.max(cur, Math.min(cfg.trd, Ls[0].d)); go(s, (s - cur) / cfg.dr, 'Descent'); g = BOTTOM; rows.push({ ph: 'Switch', d: s, m: 0, r: run, o: o2of(s, g), g, u: 0, c: rows.length ? rows[rows.length - 1].c : 0 }); }
     const turnB = (i) => { nd = -1; turnT = run; turnD = cur; if (bail) goB(Math.max(...Ls.slice(i).map((z) => z.d))); };
     for (const [i, q] of Ls.entries()) { const r0 = q === Ls[0] ? r1 : run; if (q.tn >= 0) nd = r0 + q.tn; const leg = (to, m, ph) => { if (nd < 0 || nd > run + m - 1e-9) return go(to, m, ph); const f = Math.max(0, (nd - run) / m); go(cur + (to - cur) * f, m * f, ph); turnB(i); go(to, m * (1 - f), ph); }; if (q.d > cur) { for (const z of cfg.cc ? CS.filter((y) => y.d > cur && y.d < q.d) : []) leg(z.d, (z.d - cur) / cfg.dr, 'Descent'); leg(q.d, (q.d - cur) / cfg.dr, 'Descent'); } else if (q.d < cur) leg(q.d, (cur - q.d) / cfg.ar, 'Ascent'); if (q.turn) turnB(i); if (bail && outT >= 0) { const w = Math.max(...Ls.slice(i).map((z) => z.d)), b = bail.filter((z) => z.d >= w).pop(); if (b && b !== g) { g = b; rows.push({ ph: 'Gas switch', d: cur, m: 0, r: run, o: o2of(cur, g), g, u: 0, c: 0 }); } } leg(q.d, cfg.tv ? Math.max(0.5, q.t - (run - r0)) : q.t, 'Level'); if (nd >= 0) turnB(i); } const d = cur;
-    const leave = run; onWay = false; setS(); if (bail && outT < 0 && !assumed) goB(); FA = SP + 1; mark();
+    const leave = run; onWay = false; setS(); if (bail && outT < 0 && !assumed) goB(); FA = FB = SP + 1; mark();
     const at = (s) => s <= LAST ? 0 : Math.max(LAST, (Math.ceil(s / ST - 1e-9) - 1) * ST);
     const sw = (s) => { const q = deco.filter((z) => s <= z.d).pop(); if (q && q !== g) { if (g.n === 'LOOP') { outT = run; if (assumed) assumed = s; } g = q; return true; } if (g.n === 'LOOP') { const y = (cfg.dbl || []).filter((z) => s <= z.d && z.h < g.h - 1e-9).pop(); if (y) { g.o = y.o; g.h = y.h; rows.push({ ph: 'Diluent switch', d: s, m: 0, r: run, o: o2of(s, g), g: { ...g }, u: 0, c: 0 }); } } return false; };
     const c0 = (line(x) - SP) / K, need0 = (ceil(seg(x, cur, 0, cur / cfg.ar, g), GH) - SP) / K > 0;
@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.3', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.4', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -121,7 +121,7 @@ class Dive {
     this.tra = this.travel(); if (this.tra && this.tra.i !== null) { this.cfg.trg = this.gas[this.tra.i]; this.cfg.trd = this.tra.d; }
     // An earlier dive never earns a shorter plan: a tissue holding less gas than a clean one at this dive's altitude counts as clean
     // Altitude: a diver who arrived today still has the nitrogen of sea level, unless they say they are adapted.
-    const day = this.cfg.alt > 0 && !p.set.adp; if (day && !this.cfg.x0) this.cfg.x0 = this.sea(); else if (this.cfg.x0) { const clear = day ? this.sea() : this.e.N0(), raw = this.cfg.x0; this.cfg.x0 = raw.map((z, i) => z[0] + z[1] < clear[i][0] + clear[i][1] ? clear[i].slice() : z); if (this.cfg.x0.some((z, i) => z !== raw[i])) this.raw = raw; }
+    const day = this.cfg.alt > 0 && !p.set.adp; if (day && !this.cfg.x0) this.cfg.x0 = this.sea(); else if (this.cfg.x0) { const clear = day ? this.sea() : this.e.N0(), all = this.cfg.x0, raw = all.slice(-16); this.cfg.x0 = all.slice(0, 16).map((z, i) => z[0] + z[1] < clear[i][0] + clear[i][1] ? clear[i].slice() : z); /* that can take helium away, so the real tissues go along as a second set (see src/extract.py) */ if (this.cfg.x0.some((z, i) => z !== raw[i])) this.cfg.x0 = this.cfg.x0.concat(raw); }
     const mixB = { o: p.bottom.o, h: p.bottom.h };
     this.tanks = [{ n: gasName(p.bottom), back: true, num: p.bottom.n || (this.cc || p.tanks === 'Single' ? 1 : 2), key: '32%', g: mixB, v: p.bottom.v, bar: p.bottom.bar }].concat(this.deco.map((g, i) => ({ n: gasName(g), i, num: g.n || 1, key: KEYS[i], g: { o: g.o, h: g.h || 0 }, v: g.v, bar: g.bar })));
     this.tanks.forEach((t) => { t.lit = c.gL(t.bar, t.v, t.g); t.res = keepBar(t.back ? p.res : p.resd, t.bar); }); this.min = !this.cc && p.res.k === 'min';
@@ -168,11 +168,8 @@ class Dive {
   run(L, R, lost = -1, bail = false, log = false) {
     const id = [L.map((l) => l.d + ':' + l.t).join(), R, lost, bail, log].join('|'); if (this.memo[id]) return this.memo[id];
     const e = this.e, B = e.BOTTOM, D = Math.max(...L.map((l) => l.d)), md = Math.floor((1.6 / B.o - e.SP) / e.K); B.d = md < D ? Math.floor(md / 3) * 3 : md;
-    const have = this.gas.filter((_, i) => lost !== -2 && i !== lost), dg = have.filter((z, i) => !have.slice(i + 1).some((y) => y.d >= z.d)), list = [B].concat(dg); let S = [];
-    const go = () => { const s = [], q = e.plan(this.split(L, R), this.cc ? (bail ? list : []) : dg, log ? (z) => s.push(z) : null, this.cfg.rb, this.cfg.rd, this.cc && bail ? list : null); return { s, q }; };
-    // Counting a light tissue as clean can take helium away and make a repeat dive shorter (validation, 30 December 2026). So it is planned both ways, and the longer way counts.
-    let g = go(); if (this.raw) { const x = this.cfg.x0; this.cfg.x0 = this.raw; const h = go(); this.cfg.x0 = x; const brk = Math.max(g.q.brk, h.q.brk); if (h.q.over ? !g.q.over || h.q.run > g.q.run : !g.q.over && h.q.run > g.q.run) g = h; g.q.brk = brk; }
-    const r = g.q; S = g.s;
+    const have = this.gas.filter((_, i) => lost !== -2 && i !== lost), dg = have.filter((z, i) => !have.slice(i + 1).some((y) => y.d >= z.d)), S = [], list = [B].concat(dg);
+    const r = e.plan(this.split(L, R), this.cc ? (bail ? list : []) : dg, log ? (z) => S.push(z) : null, this.cfg.rb, this.cfg.rd, this.cc && bail ? list : null);
     const tt = r.turnT < 0 ? r.leave : r.turnT, at = (t) => r.rows.reduce((m, z) => m + (z.g.n === '32%' && z.r > t + 1e-9 ? z.u : 0), 0);
     r.turned = r.turnT >= 0; r.S = S; r.tts = r.run - r.leave; r.turnT = tt; r.gAsc = at(r.leave); r.gRet = at(tt); r.L = L; r.R = R;
     return this.memo[id] = r;
