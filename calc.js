@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.9', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.0', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -188,9 +188,26 @@ class Dive {
       if (r.over) out.push({ lost: i, why: 'over', d: r.over, ...at }); if (r.brk > 0.05) out.push({ lost: i, why: 'ceiling', ...at }); if (r.assumed) out.push({ lost: i, why: 'nobail', d: r.assumed, ...at }); if (low) out.push({ lost: i, why: 'thin', gas: low, ...at });
       this.tanks.forEach((t, j) => { if (t.i === i && i >= 0) return; const left = this.bar(t, r.used[t.key]), min = i < 0 ? this.keep(t, M, Q).ret : FLOOR; if (left < min - 1e-9) out.push({ lost: i, tank: j, why: i < 0 ? 'reserve' : 'lost', left, min, ...at }); });
     } }
+    const q = this.tankLoss(L); if (q && q.left < FLOOR - 1e-9) out.push({ lost: -3, tank: 0, why: 'tank', left: q.left, min: FLOOR, lev: q.level === null ? 0 : L[q.level].d });
     // Minimum gas must also be there at the end of every earlier level
     if (this.min && !out.some((f) => f.why === 'reserve' && f.tank === 0)) for (let n = 1; n < L.length; n++) { const M = L.slice(0, n), Q = this.R(this.sum(M)), t = this.tanks[0], left = this.bar(t, this.run(M, Q, -1).used['32%']), min = this.keep(t, M, Q).ret; if (left < min - 1e-9) { out.push({ lost: -1, tank: 0, why: 'reserve', left, min }); break; } }
     return out;
+  }
+  // Losing one of the bottom tanks (sidemount, or doubles with the isolator closed), open circuit only: asked by the owner on 30 December 2026, at the worst moment.
+  // The tanks are breathed evenly. After the loss the diver turns at once, and the tanks left must end with 10 bar.
+  // On one level the worst moment is the turn: before it less gas is gone and the way up is shorter, after it part of the way is done. (If G is the gas left and N the gas
+  // needed, half of G must cover N; later both fall by the same x, and G/2 - x/2 stays above N - x.) With more levels every earlier level can be worse, at its last minute.
+  get split1() { const n = this.tanks[0].num; return this.cc || !['Sidemount', 'Doubles'].includes(this.p.tanks) ? 0 : Math.max(2, n); }
+  rest() { const t = this.tanks[0], N = this.split1, f = (N - 1) / N; return { ...t, num: N - 1, v: t.v * f, lit: t.lit * f }; }
+  tankLoss(L) {
+    if (!this.split1) return null; const id = 'tank' + L.map((l) => l.d + ':' + l.t).join(); if (this.memo[id]) return this.memo[id];
+    const N = this.split1, h = this.rest(), R = this.R(this.sum(L)), T = this.sum(L) - R, cave = this.p.type === 'cave'; let w = null;
+    const see = (r, n) => { const before = r.used['32%'] - r.gRet, used = before * (N - 1) / N + r.gRet, left = this.bar(h, used); if (!w || left < w.left - 1e-9) w = { r, left, used, h, level: n, at: r.turnT, have: this.bar(this.tanks[0], before), need: (before + r.gRet * N / (N - 1)) }; };
+    see(this.run(L, R, -1), null); let end = 0;
+    for (let n = 1; n < L.length; n++) { end += L[n - 1].t; if (end >= T - 1e-9) break; const up = L.slice(0, n).map((l) => ({ ...l })), last = up[n - 1];
+      // Overhead: the same way back. Open Water: the Return Time, on the level where it happens.
+      const X = cave ? up.slice(0, -1).concat({ d: last.d, t: 2 * last.t }, up.slice(0, -1).reverse()) : up.slice(0, -1).concat({ d: last.d, t: last.t + R }); see(this.run(X, cave ? end : R, -1), n - 1); }
+    return this.memo[id] = w;
   }
   loopTts(L) { return this.run(L, 0).tts; }
   // Longest valid dive ending after level k: minute by minute, stops at the first one that fails.
@@ -216,9 +233,10 @@ class Dive {
   // On a rebreather the Ascent pressure also covers a bailout that starts only at the ascent, when breathing is still fast.
   // Lowest pressures for level k, over every minute up to the longest valid dive (or the planned one, when that is longer).
   press(k) {
-    const g = this.longest(k), back = this.tanks[0], end = Math.max(g.t, this.L[k].t), a = { x: 0, lost: -1, t: 0 }, b = { x: 0, lost: -1, t: 0 }, s = { x: 0, t: 0 }, side = !this.cc && this.p.tanks === 'Sidemount', N = Math.max(2, back.num), half = { ...back, v: back.v * (N - 1) / N }, by = {}, note = (kind, lost, w, x, t) => { const id = kind + lost, c = by[id] || (by[id] = { kind, lost, plan: { asc: 0, ret: 0 }, max: { asc: 0, ret: 0 } }); c.max[w] = Math.max(c.max[w], x); if (t === this.L[k].t) c.plan[w] = x; };
+    const g = this.longest(k), back = this.tanks[0], end = Math.max(g.t, this.L[k].t), a = { x: 0, lost: -1, t: 0 }, b = { x: 0, lost: -1, t: 0 }, s = { x: 0, t: 0 }, sa = { x: 0, t: 0 }, side = !!this.split1, half = side ? this.rest() : null, by = {}, note = (kind, lost, w, x, t) => { const id = kind + lost, c = by[id] || (by[id] = { kind, lost, plan: { asc: 0, ret: 0 }, max: { asc: 0, ret: 0 } }); c.max[w] = Math.max(c.max[w], x); if (t === this.L[k].t) c.plan[w] = x; };
     const ts = []; for (let t = Math.min(g.from, this.L[k].t); t <= end + 1e-9; t++) ts.push(t); if (!ts.includes(this.L[k].t)) ts.push(this.L[k].t);
-    for (const t of ts) { const L = this.Lk(k, t), R = this.R(this.sum(L)); for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc), kp = i < 0 ? this.keep(back, L, R) : { ret: FLOOR, asc: FLOOR }, x = this.need(back, kp.asc, this.cc ? Math.max(r.gAsc, this.run(L, 0, i, true).gAsc) : r.gAsc), y = this.need(back, kp.ret, r.gRet); note(i < 0 ? 'reserve' : 'lost', i, 'asc', x, t); note(i < 0 ? 'reserve' : 'lost', i, 'ret', y, t); if (x > a.x) Object.assign(a, { x, lost: i, t }); if (y > b.x) Object.assign(b, { x: y, lost: i, t }); if (side && i < 0) { const z = this.need(half, FLOOR, r.gRet); note('tank', -1, 'ret', z, t); if (z > s.x) Object.assign(s, { x: z, t }); } } }
+    for (const t of ts) { const L = this.Lk(k, t), R = this.R(this.sum(L)); for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc), kp = i < 0 ? this.keep(back, L, R) : { ret: FLOOR, asc: FLOOR }, x = this.need(back, kp.asc, this.cc ? Math.max(r.gAsc, this.run(L, 0, i, true).gAsc) : r.gAsc), y = this.need(back, kp.ret, r.gRet); note(i < 0 ? 'reserve' : 'lost', i, 'asc', x, t); note(i < 0 ? 'reserve' : 'lost', i, 'ret', y, t); if (x > a.x) Object.assign(a, { x, lost: i, t }); if (y > b.x) Object.assign(b, { x: y, lost: i, t }); if (side && i < 0) { const z = this.need(half, FLOOR, r.gRet); note('tank', -1, 'ret', z, t); if (z > s.x) Object.assign(s, { x: z, t }); const y1 = this.need(half, FLOOR, r.gAsc); note('tank', -1, 'asc', y1, t); if (y1 > sa.x) Object.assign(sa, { x: y1, t }); } } }
+    if (sa.x > a.x) Object.assign(a, { x: sa.x, t: sa.t, lost: -3 });
     return { asc: a, ret: b, side: side ? s : null, by: Object.values(by) };
   }
   // Oxygen clock at the end of the dive as planned
@@ -232,7 +250,8 @@ class Dive {
 }
 
 const upBar = (x) => Math.ceil(x - 1e-6), dnBar = (x) => Math.floor(x + 1e-6), min = (x) => Math.round(x), dn = (x) => Math.floor(x + 1e-6);
-const whyText = (d, f) => { if (!f) return ''; if (f.at) return 'if you end the dive after ' + f.at + ' m and bail out: ' + whyText(d, { ...f, at: 0 }); const n = (i) => d.tanks[i + 1].n, T = (j) => j === 0 ? (d.cc ? 'bailout ' : 'bottom gas ') + d.tanks[0].n : d.tanks[j].n; return f.why === 'reserve' ? T(f.tank) + (d.min && f.tank === 0 ? ' falls below the minimum gas for two divers' : ' reaches its reserve') : f.why === 'lost' ? 'losing the ' + n(f.lost) + ': ' + T(f.tank) + ' falls below ' + FLOOR + ' bar' : f.why === 'over' ? 'a stop never clears' + (f.lost >= 0 ? ' without the ' + n(f.lost) : '') : f.why === 'extra' ? 'this version plans four deco gases at most' : f.why === 'return' ? 'the Return Time is longer than the bottom time' : f.why === 'thin' ? (f.lost >= 0 ? 'losing the ' + n(f.lost) + ': ' : '') + f.gas + ' has too little oxygen near the surface' : f.why === 'soon' ? 'the turn comes before you reach ' + d.L[0].d + ' m' : f.why === 'nobail' ? 'no bailout gas can be breathed at depth' : 'a level is above the ceiling'; };
+const tankWord = (p) => p.mode === 'ccr' ? '' : p.tanks === 'Doubles' ? 'one of the doubles' : p.tanks === 'Sidemount' ? 'one sidemount tank' : '';
+const whyText = (d, f) => { if (!f) return ''; if (f.at) return 'if you end the dive after ' + f.at + ' m and bail out: ' + whyText(d, { ...f, at: 0 }); const n = (i) => d.tanks[i + 1].n, T = (j) => j === 0 ? (d.cc ? 'bailout ' : 'bottom gas ') + d.tanks[0].n : d.tanks[j].n; return f.why === 'reserve' ? T(f.tank) + (d.min && f.tank === 0 ? ' falls below the minimum gas for two divers' : ' reaches its reserve') : f.why === 'lost' ? 'losing the ' + n(f.lost) + ': ' + T(f.tank) + ' falls below ' + FLOOR + ' bar' : f.why === 'tank' ? 'losing ' + tankWord(d.p) + (f.lev ? ' at the end of the ' + f.lev + ' m level' : ' at the turn') + ': ' + (d.split1 > 2 ? 'the other tanks fall' : 'the other tank falls') + ' below ' + FLOOR + ' bar' : f.why === 'over' ? 'a stop never clears' + (f.lost >= 0 ? ' without the ' + n(f.lost) : '') : f.why === 'extra' ? 'this version plans four deco gases at most' : f.why === 'return' ? 'the Return Time is longer than the bottom time' : f.why === 'thin' ? (f.lost >= 0 ? 'losing the ' + n(f.lost) + ': ' : '') + f.gas + ' has too little oxygen near the surface' : f.why === 'soon' ? 'the turn comes before you reach ' + d.L[0].d + ' m' : f.why === 'nobail' ? 'no bailout gas can be breathed at depth' : 'a level is above the ceiling'; };
 
 // Everything the screens show for one plan. Names ending in X are not rounded.
 function analyse(p0) {
@@ -246,7 +265,7 @@ function analyse(p0) {
   out.falls = m.longest > m.t && !m.cap && m.longestTtsX < m.ttsX - 0.99 ? { d: m.d, t: m.longest } : null;
   Object.assign(out, { maxTtsX: mx, maxTts: m.longest ? dn(mx) : null, maxAt: m.longest, maxCap: m.cap, xrTtsX: xr.tts, xrTts: xr.tts === null ? null : dn(xr.tts), xrAt: xr.t, xrCap: !!xr.cap });
   out.fails = d.fails(L); out.valid = !out.fails.length; out.failText = [...new Set(out.fails.map((f) => whyText(d, f)))]; out.last = L.length - 1; const gl = d.longest(out.last); out.longest = gl.t; out.longestTts = gl.t ? min(gl.tts) : null; out.longestCap = gl.cap; out.limitText = out.levels[out.last].limitText;
-  out.resK = d.cc && p.res.k === 'min' ? 'thirds' : p.res.k; out.tanks = d.tanks.map((t, j) => { const row = [], kp = d.keep(t, L, RW), res = kp.ret; for (let i = -1; i < d.deco.length; i++) { if (t.i === i && i >= 0) { row.push({ lost: i, gone: true }); continue; } const r = d.run(L, RW, i, d.cc), left = d.bar(t, r.used[t.key]); row.push({ lost: i, used: r.used[t.key], leftX: left, left: dnBar(left), ok: left >= (i < 0 ? res : FLOOR) - 1e-9, tts: min(r.tts) }); } const per = (keep) => d.c.gL(t.bar, 1, t.g) - d.c.gL(keep, 1, t.g), one = d.c.gL(t.bar, 1, t.g), needV = d.min && !j ? Math.max(...row.map((e) => e.gone || !(e.used > 0) ? 0 : e.used / per(FLOOR)), ...L.map((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)), r = d.run(M, Q, -1); return (r.used['32%'] + d.keep(t, M, Q).raw) / (MIN10 ? per(FLOOR) : one); })) : Math.max(...row.concat(d.cc ? L.slice(1).flatMap((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)); return row.map((e) => e.gone ? e : { lost: e.lost, used: d.run(M, Q, e.lost, true).used[t.key] }); }) : []).map((e) => e.gone || !(e.used > 0) ? 0 : per(e.lost < 0 ? res : FLOOR) > 0 ? e.used / per(e.lost < 0 ? res : FLOOR) : Infinity)); return { needV, n: t.n, key: t.key, num: t.num, g: t.g, v: t.v, bar: t.bar, lit: t.lit, resX: res, res: Math.ceil(res - 1e-6), end: row }; });
+  out.resK = d.cc && p.res.k === 'min' ? 'thirds' : p.res.k; out.tanks = d.tanks.map((t, j) => { const row = [], kp = d.keep(t, L, RW), res = kp.ret; for (let i = -1; i < d.deco.length; i++) { if (t.i === i && i >= 0) { row.push({ lost: i, gone: true }); continue; } const r = d.run(L, RW, i, d.cc), left = d.bar(t, r.used[t.key]); row.push({ lost: i, used: r.used[t.key], leftX: left, left: dnBar(left), ok: left >= (i < 0 ? res : FLOOR) - 1e-9, tts: min(r.tts) }); } const per = (keep) => d.c.gL(t.bar, 1, t.g) - d.c.gL(keep, 1, t.g), one = d.c.gL(t.bar, 1, t.g), needV = d.min && !j ? Math.max(...row.map((e) => e.gone || !(e.used > 0) ? 0 : e.used / per(FLOOR)), ...L.map((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)), r = d.run(M, Q, -1); return (r.used['32%'] + d.keep(t, M, Q).raw) / (MIN10 ? per(FLOOR) : one); })) : Math.max(...row.concat(d.cc ? L.slice(1).flatMap((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)); return row.map((e) => e.gone ? e : { lost: e.lost, used: d.run(M, Q, e.lost, true).used[t.key] }); }) : []).map((e) => e.gone || !(e.used > 0) ? 0 : per(e.lost < 0 ? res : FLOOR) > 0 ? e.used / per(e.lost < 0 ? res : FLOOR) : Infinity)); const tl = j ? null : d.tankLoss(L); return { needV: tl ? Math.max(needV, tl.need / per(FLOOR)) : needV, n: t.n, key: t.key, num: t.num, g: t.g, v: t.v, bar: t.bar, lit: t.lit, resX: res, res: Math.ceil(res - 1e-6), end: row }; });
   const o = d.oxy(L); out.cnsX = o.cns; out.otuX = o.otu; out.cns = Math.round(o.cns); out.otu = Math.round(o.otu); out.oxyOver = o.cns > p.set.cns || o.otu > p.set.otu;
   out.runX = whole.run; out.run = min(whole.run); out.ttsX = whole.tts; out.tts = min(whole.tts); out.first = whole.first; out.stops = whole.stops; out.rows = whole.rows; out.leaveX = whole.leave; out.over = whole.over; out.brk = whole.brk; out.loop = d.loop(L); out.d = Math.max(...L.map((l) => l.d)); out.tra = d.tra;
   // On a valid dive a shown TTS never reads higher than the shown limit, which is rounded down
@@ -276,10 +295,12 @@ function propose(d, mode, set = DEF.set) {
   return { bottom: g, dil: { ...(b.dil || g) }, deco: d <= 30 ? [] : d < 40 ? [{ o: 50, h: 0 }] : [{ o: 50, h: 0 }, { o: 100, h: 0 }], fits: fit(b) };
 }
 // Every what-if: extra time and depth on the deepest level, with each deco gas lost and with none left
+// One bottom tank lost at the worst moment: the way home from there, with what the other tanks hold
+function gone(d, L, cell) { const q = d.tankLoss(L); if (!q) return []; const r = q.r, c = cell(r, -3, false); c.tts = min(r.run - (q.level === null ? r.leave : r.turnT)); c.ends[0] = dnBar(q.left); c.used[0] = q.used; return [{ ...c, tank: { num: q.h.num, v: q.h.v / q.h.num, lit: q.h.lit, at: min(q.at), have: dnBar(q.have), level: q.level, d: q.level === null ? null : L[q.level].d } }]; }
 function whatifs(p, steps) {
   const d0 = new Dive(p), i = d0.L.findIndex((l) => l.d === Math.max(...d0.L.map((z) => z.d))), cc = d0.cc, nd = d0.deco.length, lost = [-1].concat(d0.deco.map((_, j) => j), nd > 1 ? [-2] : []);
   return steps.map(([dt, dd]) => { const d = new Dive({ ...p, levels: d0.L.map((l, j) => j === i ? { d: l.d + dd, t: l.t + dt } : l) }), L = d.L, R = d.R(d.sum(L)), cell = (r, lo, loop) => ({ lost: lo, loop, tts: min(r.tts), run: min(r.run), bad: !!(r.over || r.brk > 0.05), nobail: r.assumed || 0, thin: loop ? null : d.thin(r), stops: r.stops, rows: r.rows, ends: loop ? [] : d.tanks.map((t) => t.i !== undefined && (t.i === lo || lo === -2) ? null : dnBar(d.bar(t, r.used[t.key]))), used: loop ? d.tanks.map(() => 0) : d.tanks.map((t) => t.i !== undefined && (t.i === lo || lo === -2) ? null : r.used[t.key]), onb: loop ? d.loop(L) : null });
-    return { dt, dd, cells: (cc ? [cell(d.run(L, 0), -1, true)] : []).concat(lost.map((lo) => cell(d.run(L, cc ? R : 0, lo, cc), lo, false))) }; });
+    return { dt, dd, cells: (cc ? [cell(d.run(L, 0), -1, true)] : []).concat(lost.map((lo) => cell(d.run(L, cc ? R : 0, lo, cc), lo, false))).concat(gone(d, L, cell)) }; });
 }
 // Tissues and oxygen clock left by an earlier dive after `gap` minutes on air at the surface
 function carry(p, gap) { const d = new Dive(p), L = d.L, r = d.run(L, 0), o = d.oxy(L); return { x0: d.e.seg(r.x, 0, 0, Math.max(0, gap), { o: 0.21, h: 0 }), cns0: o.cns * Math.pow(0.5, Math.max(0, gap) / 90), otu0: gap < 1440 ? o.otu : 0 }; }
@@ -292,7 +313,7 @@ function warnings(p0, a) {
   if (a.overFill && !a.retTooLong) W(1, 'The lowest pressure needed is more than your ' + B.bar + ' bar fill. This dive cannot be done with this fill.');
   if (a.oxyOver) W(1, 'Oxygen exposure is over your limit: CNS ' + a.cns + '%, OTU ' + a.otu + '.' + (p.oxyKept ? ' You kept this plan.' : '')); else if (a.cns > 80 || a.otu > 200) W(0, 'Oxygen exposure is high: CNS ' + a.cns + '%, OTU ' + a.otu + '.');
   // Below a slate pressure: say which safety is missing, for the planned dive and for staying longer
-  const miss = (w, have) => { const say = (c) => c.kind === 'reserve' ? d.min ? 'you do not have the minimum gas for two divers' : 'you cannot keep your reserve of ' + a.tanks[0].res + ' bar' : (c.kind === 'tank' ? 'losing one sidemount tank' : 'losing the ' + d.tanks[c.lost + 1].n) + ' leaves less than ' + FLOOR + ' bar', and = (l) => l.map(say).reduce((x, y, i, all) => x + (i === all.length - 1 ? ' and ' : ', ') + y), now = a.cases.filter((c) => c.plan[w] > have + 1e-6), late = a.cases.filter((c) => c.plan[w] <= have + 1e-6 && c.max[w] > have + 1e-6);
+  const miss = (w, have) => { const say = (c) => c.kind === 'reserve' ? d.min ? 'you do not have the minimum gas for two divers' : 'you cannot keep your reserve of ' + a.tanks[0].res + ' bar' : (c.kind === 'tank' ? 'losing ' + tankWord(p) : 'losing the ' + d.tanks[c.lost + 1].n) + ' leaves less than ' + FLOOR + ' bar', and = (l) => l.map(say).reduce((x, y, i, all) => x + (i === all.length - 1 ? ' and ' : ', ') + y), now = a.cases.filter((c) => c.plan[w] > have + 1e-6), late = a.cases.filter((c) => c.plan[w] <= have + 1e-6 && c.max[w] > have + 1e-6);
     return (now.length ? ' With that, ' + and(now) + '.' : ' The planned time itself is covered.') + (late.length ? ' If you stay longer, up to ' + a.levels[a.mark].longest + ' min' + (a.levels.length > 1 ? ' on this level' : '') + ', ' + and(late) + '.' : ''); };
   if (a.early && a.ret <= B.bar && !a.retTooLong) W(0, (cc ? 'If bailing out: at' : 'At') + ' the planned turn you have ' + a.planTurn + ' bar, less than the Return pressure of ' + a.ret + ' bar.' + miss('ret', a.planTurnX));
   if (a.earlyAsc && a.levels[a.mark].asc <= B.bar && !a.retTooLong) W(0, (cc ? 'If bailing out: at' : 'At') + ' the planned ascent you have ' + a.levels[a.mark].planAsc + ' bar, less than the Ascent pressure of ' + a.levels[a.mark].asc + ' bar.' + miss('asc', a.levels[a.mark].planAscX));
@@ -316,7 +337,7 @@ function warnings(p0, a) {
   a.rows.forEach((z, i) => { if (z.ph !== 'Gas switch' || D < p.set.icd || !i) return; const y = a.rows[i - 1].g, h = 100 * (y.h - z.g.h), n = 100 * ((1 - z.g.o - z.g.h) - (1 - y.o - y.h)); if (y.h > 0.005 && (n > 20 || h > 15)) W(0, 'Switch at ' + z.d + ' m: helium down ' + Math.round(h) + ' points, nitrogen up ' + Math.max(0, Math.round(n)) + ' points. Risk of inner ear bends.'); });
   return w.sort((x, y) => (x.s === 1 ? 0 : x.s === 0 ? 1 : 2) - (y.s === 1 ? 0 : y.s === 0 ? 1 : 2));
 }
-const api = { clean, whatifs, carry, warnings, VERSION, FLOOR, CAP, DEF, Engine, Dive, analyse, maximum, room, keepBar, RULES, RULESD, oxyFit, propose, info, gasName, den, whyText };
+const api = { clean, whatifs, carry, warnings, VERSION, FLOOR, CAP, DEF, Engine, Dive, analyse, maximum, room, keepBar, RULES, RULESD, oxyFit, propose, info, gasName, den, whyText, tankWord };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof self !== 'undefined' ? self : this);
