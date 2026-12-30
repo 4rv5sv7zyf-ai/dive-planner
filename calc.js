@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.2', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.3', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -121,7 +121,7 @@ class Dive {
     this.tra = this.travel(); if (this.tra && this.tra.i !== null) { this.cfg.trg = this.gas[this.tra.i]; this.cfg.trd = this.tra.d; }
     // An earlier dive never earns a shorter plan: a tissue holding less gas than a clean one at this dive's altitude counts as clean
     // Altitude: a diver who arrived today still has the nitrogen of sea level, unless they say they are adapted.
-    const day = this.cfg.alt > 0 && !p.set.adp; if (day && !this.cfg.x0) this.cfg.x0 = this.sea(); else if (this.cfg.x0) { const clear = day ? this.sea() : this.e.N0(); this.cfg.x0 = this.cfg.x0.map((z, i) => z[0] + z[1] < clear[i][0] + clear[i][1] ? clear[i].slice() : z); }
+    const day = this.cfg.alt > 0 && !p.set.adp; if (day && !this.cfg.x0) this.cfg.x0 = this.sea(); else if (this.cfg.x0) { const clear = day ? this.sea() : this.e.N0(), raw = this.cfg.x0; this.cfg.x0 = raw.map((z, i) => z[0] + z[1] < clear[i][0] + clear[i][1] ? clear[i].slice() : z); if (this.cfg.x0.some((z, i) => z !== raw[i])) this.raw = raw; }
     const mixB = { o: p.bottom.o, h: p.bottom.h };
     this.tanks = [{ n: gasName(p.bottom), back: true, num: p.bottom.n || (this.cc || p.tanks === 'Single' ? 1 : 2), key: '32%', g: mixB, v: p.bottom.v, bar: p.bottom.bar }].concat(this.deco.map((g, i) => ({ n: gasName(g), i, num: g.n || 1, key: KEYS[i], g: { o: g.o, h: g.h || 0 }, v: g.v, bar: g.bar })));
     this.tanks.forEach((t) => { t.lit = c.gL(t.bar, t.v, t.g); t.res = keepBar(t.back ? p.res : p.resd, t.bar); }); this.min = !this.cc && p.res.k === 'min';
@@ -168,8 +168,11 @@ class Dive {
   run(L, R, lost = -1, bail = false, log = false) {
     const id = [L.map((l) => l.d + ':' + l.t).join(), R, lost, bail, log].join('|'); if (this.memo[id]) return this.memo[id];
     const e = this.e, B = e.BOTTOM, D = Math.max(...L.map((l) => l.d)), md = Math.floor((1.6 / B.o - e.SP) / e.K); B.d = md < D ? Math.floor(md / 3) * 3 : md;
-    const have = this.gas.filter((_, i) => lost !== -2 && i !== lost), dg = have.filter((z, i) => !have.slice(i + 1).some((y) => y.d >= z.d)), S = [], list = [B].concat(dg);
-    const r = e.plan(this.split(L, R), this.cc ? (bail ? list : []) : dg, log ? (z) => S.push(z) : null, this.cfg.rb, this.cfg.rd, this.cc && bail ? list : null);
+    const have = this.gas.filter((_, i) => lost !== -2 && i !== lost), dg = have.filter((z, i) => !have.slice(i + 1).some((y) => y.d >= z.d)), list = [B].concat(dg); let S = [];
+    const go = () => { const s = [], q = e.plan(this.split(L, R), this.cc ? (bail ? list : []) : dg, log ? (z) => s.push(z) : null, this.cfg.rb, this.cfg.rd, this.cc && bail ? list : null); return { s, q }; };
+    // Counting a light tissue as clean can take helium away and make a repeat dive shorter (validation, 30 December 2026). So it is planned both ways, and the longer way counts.
+    let g = go(); if (this.raw) { const x = this.cfg.x0; this.cfg.x0 = this.raw; const h = go(); this.cfg.x0 = x; const brk = Math.max(g.q.brk, h.q.brk); if (h.q.over ? !g.q.over || h.q.run > g.q.run : !g.q.over && h.q.run > g.q.run) g = h; g.q.brk = brk; }
+    const r = g.q; S = g.s;
     const tt = r.turnT < 0 ? r.leave : r.turnT, at = (t) => r.rows.reduce((m, z) => m + (z.g.n === '32%' && z.r > t + 1e-9 ? z.u : 0), 0);
     r.turned = r.turnT >= 0; r.S = S; r.tts = r.run - r.leave; r.turnT = tt; r.gAsc = at(r.leave); r.gRet = at(tt); r.L = L; r.R = R;
     return this.memo[id] = r;
