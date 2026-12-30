@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.1', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.2', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -199,10 +199,11 @@ class Dive {
   // needed, half of G must cover N; later both fall by the same x, and G/2 - x/2 stays above N - x.) With more levels every earlier level can be worse, at its last minute.
   get split1() { const n = this.tanks[0].num; return this.cc || !['Sidemount', 'Doubles'].includes(this.p.tanks) ? 0 : Math.max(2, n); }
   rest() { const t = this.tanks[0], N = this.split1, f = (N - 1) / N; return { ...t, num: N - 1, v: t.v * f, lit: t.lit * f }; }
-  tankLoss(L) {
-    if (!this.split1) return null; const id = 'tank' + L.map((l) => l.d + ':' + l.t).join(); if (this.memo[id]) return this.memo[id];
+  // iso: bar that both doubles lose before the isolator is closed. Optional and for information only (owner, 30 December 2026: it must not stop the plan), so fails() never uses it.
+  tankLoss(L, iso = 0) {
+    if (!this.split1) return null; const id = 'tank' + iso + '/' + L.map((l) => l.d + ':' + l.t).join(); if (this.memo[id]) return this.memo[id];
     const N = this.split1, h = this.rest(), R = this.R(this.sum(L)), T = this.sum(L) - R, cave = this.p.type === 'cave'; let w = null;
-    const see = (r, n) => { const before = r.used['32%'] - r.gRet, used = before * (N - 1) / N + r.gRet, left = this.bar(h, used); if (!w || left < w.left - 1e-9) w = { r, left, used, h, level: n, at: r.turnT, have: this.bar(this.tanks[0], before), need: (before + r.gRet * N / (N - 1)) }; };
+    const see = (r, n) => { const t0 = this.tanks[0], b0 = r.used['32%'] - r.gRet, p0 = this.bar(t0, b0), out = iso > 0 && p0 > 0 ? this.c.gL(p0, t0.v, t0.g) - this.c.gL(Math.max(0, p0 - iso), t0.v, t0.g) : 0, before = b0 + out, used = before * (N - 1) / N + r.gRet, left = this.bar(h, used); if (!w || left < w.left - 1e-9) w = { r, left, used, h, level: n, at: r.turnT, have: p0, need: (before + r.gRet * N / (N - 1)) }; };
     see(this.run(L, R, -1), null); let end = 0;
     for (let n = 1; n < L.length; n++) { end += L[n - 1].t; if (end >= T - 1e-9) break; const up = L.slice(0, n).map((l) => ({ ...l })), last = up[n - 1];
       // Overhead: the same way back. Open Water: the Return Time, on the level where it happens.
@@ -296,11 +297,11 @@ function propose(d, mode, set = DEF.set) {
 }
 // Every what-if: extra time and depth on the deepest level, with each deco gas lost and with none left
 // One bottom tank lost at the worst moment: the way home from there, with what the other tanks hold
-function gone(d, L, cell) { const q = d.tankLoss(L); if (!q) return []; const r = q.r, c = cell(r, -3, false); c.tts = min(r.run - (q.level === null ? r.leave : r.turnT)); c.ends[0] = dnBar(q.left); c.used[0] = q.used; return [{ ...c, tank: { num: q.h.num, v: q.h.v / q.h.num, lit: q.h.lit, at: min(q.at), have: dnBar(q.have), level: q.level, d: q.level === null ? null : L[q.level].d } }]; }
+function gone(d, L, cell, iso = 0) { const q = d.tankLoss(L, iso); if (!q) return []; const r = q.r, c = cell(r, iso ? -4 : -3, false); c.tts = min(r.run - (q.level === null ? r.leave : r.turnT)); c.ends[0] = dnBar(q.left); c.used[0] = q.used; return [{ ...c, tank: { iso, num: q.h.num, v: q.h.v / q.h.num, lit: q.h.lit, at: min(q.at), have: dnBar(q.have), level: q.level, d: q.level === null ? null : L[q.level].d } }]; }
 function whatifs(p, steps) {
   const d0 = new Dive(p), i = d0.L.findIndex((l) => l.d === Math.max(...d0.L.map((z) => z.d))), cc = d0.cc, nd = d0.deco.length, lost = [-1].concat(d0.deco.map((_, j) => j), nd > 1 ? [-2] : []);
   return steps.map(([dt, dd]) => { const d = new Dive({ ...p, levels: d0.L.map((l, j) => j === i ? { d: l.d + dd, t: l.t + dt } : l) }), L = d.L, R = d.R(d.sum(L)), cell = (r, lo, loop) => ({ lost: lo, loop, tts: min(r.tts), run: min(r.run), bad: !!(r.over || r.brk > 0.05), nobail: r.assumed || 0, thin: loop ? null : d.thin(r), stops: r.stops, rows: r.rows, ends: loop ? [] : d.tanks.map((t) => t.i !== undefined && (t.i === lo || lo === -2) ? null : dnBar(d.bar(t, r.used[t.key]))), used: loop ? d.tanks.map(() => 0) : d.tanks.map((t) => t.i !== undefined && (t.i === lo || lo === -2) ? null : r.used[t.key]), onb: loop ? d.loop(L) : null });
-    return { dt, dd, cells: (cc ? [cell(d.run(L, 0), -1, true)] : []).concat(lost.map((lo) => cell(d.run(L, cc ? R : 0, lo, cc), lo, false))).concat(gone(d, L, cell)) }; });
+    return { dt, dd, cells: (cc ? [cell(d.run(L, 0), -1, true)] : []).concat(lost.map((lo) => cell(d.run(L, cc ? R : 0, lo, cc), lo, false))).concat(gone(d, L, cell), d.p.tanks === 'Doubles' && d.p.iso > 0 ? gone(d, L, cell, Math.min(400, +d.p.iso)) : []) }; });
 }
 // Tissues and oxygen clock left by an earlier dive after `gap` minutes on air at the surface
 function carry(p, gap) { const d = new Dive(p), L = d.L, r = d.run(L, 0), o = d.oxy(L); return { x0: d.e.seg(r.x, 0, 0, Math.max(0, gap), { o: 0.21, h: 0 }), cns0: o.cns * Math.pow(0.5, Math.max(0, gap) / 90), otu0: gap < 1440 ? o.otu : 0 }; }
