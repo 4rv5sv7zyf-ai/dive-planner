@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.8', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.9', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -87,7 +87,7 @@ const DEF = {
   mode: 'oc', type: 'open', way: 'set', margin: 0, ret: 5, mark: null, tanks: 'Sidemount',
   levels: [{ d: 40, t: 30, on: true, n: '' }], bottom: { o: 21, h: 35, v: 22.2, bar: 200 }, deco: [{ o: 50, h: 0, v: 11.1, bar: 200, sw: 0 }],
   res: { k: 'thirds', bar: 70, pct: 40, mr: 20, mt: 1 }, resd: null, tra: { k: 'auto', d: 0 }, // tra: travel gas, 'auto', 'none' or a carried gas such as '50/0', and the depth to leave it (0: its deepest safe depth by oxygen; gas density never decides a switch). resd: rule for the deco gases; null means the same as res
-  set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: false, tv: false, dr: 18, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
+  set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: false, tv: false, dr: 10, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
   ccr: { dl: { o: 21, h: 35 }, ut: 'Electronic', vd: 3, vo: 3, bard: 200, baro: 200, spa: 0.7, spb: 1.3, spc: 1.3, sps: [], brw: 50, brd: 25, stl: 10, lpv: 5, mc: 2, df: 1, wl: 10, su: 5, wf: 'Diluent', sf: 'Own bottle', rx: 1.5, scr: 180, mbo: 'Moderate', mde: 'Rest' },
 };
 
@@ -269,11 +269,11 @@ function oxyFit(p0) { const d = new Dive(p0), p = d.p, k = d.L.length - 1, ok = 
 // Depth limits of a gas: oxygen, density 6.2 g/L and, with helium counted, the narcotic limit
 function info(g, po, set = DEF.set) { const P = (d) => 1.013 + d * 0.1005, mod = g.o === 100 && po >= 1.6 && po < 1.62 ? 6 : Math.floor(((po + (po > 1.5 && g.o > 45 ? 0.004 : 0)) * 100 / g.o - 1.013) / 0.1005 + 1e-6), dd = Math.floor((6.2 / den(g.o, g.h) - 1.013) / 0.1005); return { mod, dd, max: Math.min(mod, dd), min: g.o < 21 ? Math.max(0, Math.ceil((18 / g.o - 1.013 * Math.pow(1 - 2.25577e-5 * (set.alt || 0), 5.25588)) / (set.fr ? 0.0981 : 0.1005) - 1e-6)) : 0, end: (d) => Math.max(0, (P(d) * (100 - g.h) / 100 - 1.013) / 0.1005), dens: (d) => den(g.o, g.h) * P(d), po2: (d) => P(d) * g.o / 100 }; }
 // The bottom mixes the app may propose, shallow to deep: the first one that fits the oxygen, density and narcotic limits is taken. Change the list here.
-// Air is only reached with an oxygen limit under 1.3 bar. EAN 32 was added on 30 December 2026: the owner rejected 21/35 for a 19 m dive. dil: the diluent when it is not the same gas.
+// Air is only reached with an oxygen limit under 1.3 bar. EAN 32 was added on 30 December 2026: the owner rejected 21/35 for a 19 m dive. No deco gas is proposed to 30 m (owner, same day). dil: the diluent when it is not the same gas.
 const MIX = [{ o: 32, h: 0, dil: { o: 21, h: 0 } }, { o: 21, h: 0 }, { o: 21, h: 35 }, { o: 18, h: 45 }, { o: 15, h: 55 }];
 function propose(d, mode, set = DEF.set) {
   const fit = (g) => { const i = info(g, set.po); return d <= i.max && i.end(d) <= set.nl + 0.05; }, b = MIX.find(fit) || MIX[MIX.length - 1], g = { o: b.o, h: b.h };
-  return { bottom: g, dil: { ...(b.dil || g) }, deco: d <= 21 ? [] : d < 40 ? [{ o: 50, h: 0 }] : [{ o: 50, h: 0 }, { o: 100, h: 0 }], fits: fit(b) };
+  return { bottom: g, dil: { ...(b.dil || g) }, deco: d <= 30 ? [] : d < 40 ? [{ o: 50, h: 0 }] : [{ o: 50, h: 0 }, { o: 100, h: 0 }], fits: fit(b) };
 }
 // Every what-if: extra time and depth on the deepest level, with each deco gas lost and with none left
 function whatifs(p, steps) {
