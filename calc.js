@@ -62,7 +62,7 @@ eng(cfg) {
       if (switched && s > LAST) go(s, 1, 'Gas switch'); else if (switched) rows.push({ ph: 'Gas switch', d: s, m: 0, r: run, o: o2of(s, g), g, u: 0, c: rows[rows.length - 1].c });
       const aim = nx; if (cfg.fs && !first && s === F && s > LAST && line(x) <= P(aim) + 1e-9) F = Math.max(LAST, (Math.ceil(s / ST - 1e-9) - 1) * ST); let k = 0;
       const ch = []; let ct = cns; if (s <= F && need0) { atStop = true; setS(); } const bk = !AB || !AB.on ? null : g.n === 'LOOP' ? { ...g, s: AB.s } : g !== BOTTOM && P(s) * BOTTOM.o >= 0.18 ? BOTTOM : null;
-      if (s <= F) { let y = x; while (!over && ((s === F && k < 1 && need0) || line(y) > P(aim) + 1e-9)) { let u = g, wn = 'Stop'; if (bk && (cyc >= 0 || (AB.c && ct >= AB.c) || (AB.r && run + k * MT >= AB.r))) { cyc = Math.max(0, cyc); if (cyc >= AB.i - 1e-9) { let ok = true; if (!k || cyc < AB.i + MT - 1e-9) for (let w = y, q = 0, left = AB.i + AB.b - cyc; q < left - 1e-9; q += MT) { w = seg(w, s, s, MT, bk); if (line(w) > P(s) + 1e-9) { ok = false; break; } } if (ok) { u = bk; wn = 'Air break'; } else cyc = AB.i - MT; } cyc = cyc + MT >= AB.i + AB.b - 1e-9 ? 0 : cyc + MT; } y = seg(y, s, s, MT, u); ct += MT / this.cnsM(o2of(s, u)) * 100; const l = ch[ch.length - 1]; if (l && l.w === wn) l.m += MT; else ch.push({ w: wn, u, m: MT }); k++; if (k * MT >= 2880) over = s; } }
+      if (s <= F) { let y = x; while (!over && ((s === F && k < 1 && need0 && !cfg.fs) || line(y) > P(aim) + 1e-9)) { let u = g, wn = 'Stop'; if (bk && (cyc >= 0 || (AB.c && ct >= AB.c) || (AB.r && run + k * MT >= AB.r))) { cyc = Math.max(0, cyc); if (cyc >= AB.i - 1e-9) { let ok = true; if (!k || cyc < AB.i + MT - 1e-9) for (let w = y, q = 0, left = AB.i + AB.b - cyc; q < left - 1e-9; q += MT) { w = seg(w, s, s, MT, bk); if (line(w) > P(s) + 1e-9) { ok = false; break; } } if (ok) { u = bk; wn = 'Air break'; } else cyc = AB.i - MT; } cyc = cyc + MT >= AB.i + AB.b - 1e-9 ? 0 : cyc + MT; } y = seg(y, s, s, MT, u); ct += MT / this.cnsM(o2of(s, u)) * 100; const l = ch[ch.length - 1]; if (l && l.w === wn) l.m += MT; else ch.push({ w: wn, u, m: MT }); k++; if (k * MT >= 2880) over = s; } }
       k *= MT; if (k) { const g0 = g; for (const c of ch) { g = c.u; go(s, c.m, c.w); } g = g0; first = first || s; stops.push({ d: s, m: k, r: Math.round(run), g: g.n }); }
     }
     go(0, cur / (cfg.fin || 1), 'Ascent');
@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.0', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.1', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -87,7 +87,7 @@ const DEF = {
   mode: 'oc', type: 'open', way: 'set', margin: 0, ret: 5, mark: null, tanks: 'Sidemount',
   levels: [{ d: 40, t: 30, on: true, n: '' }], bottom: { o: 21, h: 35, v: 22.2, bar: 200 }, deco: [{ o: 50, h: 0, v: 11.1, bar: 200, sw: 0 }],
   res: { k: 'thirds', bar: 70, pct: 40, mr: 20, mt: 1 }, resd: null, tra: { k: 'auto', d: 0 }, // tra: travel gas, 'auto', 'none' or a carried gas such as '50/0', and the depth to leave it (0: its deepest safe depth by oxygen; gas density never decides a switch). resd: rule for the deco gases; null means the same as res
-  set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: false, tv: false, dr: 10, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
+  set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: true, tv: false, dr: 10, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
   ccr: { dl: { o: 21, h: 35 }, ut: 'Electronic', vd: 3, vo: 3, bard: 200, baro: 200, spa: 0.7, spb: 1.3, spc: 1.3, sps: [], brw: 50, brd: 25, stl: 10, lpv: 5, mc: 2, df: 1, wl: 10, su: 5, wf: 'Diluent', sf: 'Own bottle', rx: 1.5, scr: 180, mbo: 'Moderate', mde: 'Rest' },
 };
 
