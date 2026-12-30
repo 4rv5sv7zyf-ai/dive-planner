@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.4', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.5', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -239,6 +239,21 @@ class Dive {
     for (const t of ts) { const L = this.Lk(k, t), R = this.R(this.sum(L)); for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc), kp = i < 0 ? this.keep(back, L, R) : { ret: FLOOR, asc: FLOOR }, x = this.need(back, kp.asc, this.cc ? Math.max(r.gAsc, this.run(L, 0, i, true).gAsc) : r.gAsc), y = this.need(back, kp.ret, r.gRet); note(i < 0 ? 'reserve' : 'lost', i, 'asc', x, t); note(i < 0 ? 'reserve' : 'lost', i, 'ret', y, t); if (x > a.x) Object.assign(a, { x, lost: i, t }); if (y > b.x) Object.assign(b, { x: y, lost: i, t }); if (side && i < 0) { const z = this.need(half, FLOOR, r.gRet); note('tank', -1, 'ret', z, t); if (z > s.x) Object.assign(s, { x: z, t }); const y1 = this.need(half, FLOOR, r.gAsc); note('tank', -1, 'asc', y1, t); if (y1 > sa.x) Object.assign(sa, { x: y1, t }); } } }
     if (sa.x > a.x) Object.assign(a, { x: sa.x, t: sa.t, lost: -3 });
     return { asc: a, ret: b, side: side ? s : null, by: Object.values(by) };
+  }
+  // Lowest pressure to start the ascent when level k ends after exactly t minutes: the reserve, every lost deco gas, one lost bottom tank. The largest over t is press(k).asc.
+  ascNeed(k, t) {
+    const L = this.Lk(k, t), R = this.R(this.sum(L)), back = this.tanks[0]; let x = 0;
+    for (let i = -1; i < this.deco.length; i++) { const r = this.run(L, R, i, this.cc), g = this.cc ? Math.max(r.gAsc, this.run(L, 0, i, true).gAsc) : r.gAsc; x = Math.max(x, this.need(back, i < 0 ? this.keep(back, L, R).asc : FLOOR, g)); if (i < 0 && this.split1) x = Math.max(x, this.need(this.rest(), FLOOR, r.gAsc)); }
+    return x;
+  }
+  // Table for the Personal Slate (owner, 30 December 2026): the lowest Ascent pressure for several TTS values up to Max TTS, for staying longer when the computer shows less TTS than planned.
+  // A row covers every dive whose TTS is under the next whole minute, and the first one after it. Staying longer often means shallower, and there the same TTS can need more gas
+  // (up to 29 bar in 765 plans, mostly 1 to 3), so the level is also tried 3, 6, 9 and 12 m shallower, up to 30 min longer. So the last row can be over press(k).asc.
+  ladder(k) {
+    const g = this.longest(k); if (!g.t || g.t < this.L[k].t) return []; const all = []; for (let t = g.from; t <= g.t; t++) all.push({ tts: this.loopTts(this.Lk(k, t)), x: this.ascNeed(k, t) });
+    const M = Math.floor(g.tts + 1e-6), T = Math.floor(this.loopTts(this.Lk(k, this.L[k].t)) + 1e-6), at = (v) => { let x = 0, next = null; for (const z of all) if (z.tts < v + 1) x = Math.max(x, z.x); else if (!next || z.tts < next.tts) next = z; return Math.max(x, next ? next.x : 0); }, D = this.L[k].d, more = [];
+    for (const m of [3, 6, 9, 12]) { if (D - m < 9) break; const e = new Dive({ ...this.p, levels: this.L.map((l, i) => i === k ? { d: D - m, t: l.t } : l) }); for (let t = 1; t <= this.L[k].t + 30; t++) { const q = e.loopTts(e.Lk(k, t)); if (q >= M + 1) break; more.push({ tts: q, x: e.ascNeed(k, t) }); } }
+    const st = M - T > 25 ? 10 : 5, l = []; for (let v = Math.ceil(M / st) * st - st; v > 0 && l.length < 5 && v > T - st; v -= st) l.unshift(v); return l.concat(M).map((v) => ({ tts: v, x: Math.max(v === M ? Math.max(...all.map((z) => z.x)) : at(v), ...more.filter((z) => z.tts < v + 1).map((z) => z.x)) }));
   }
   // Oxygen clock at the end of the dive as planned
   oxy(L) { const r = this.run(L, 0, -1, false, true), z = this.c.tox(r, this.cfg); return { cns: z[1], otu: z[2] }; }
