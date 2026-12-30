@@ -1,7 +1,7 @@
 {
 const C = window.Calc, I = window.DiveImport, $ = (s) => document.querySelector(s), clone = (x) => JSON.parse(JSON.stringify(x));
 const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const APP = '0.13.8', NOT = 'Not cleared for real diving yet', uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const APP = '0.13.9', NOT = 'Not cleared for real diving yet', uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const COL = (g) => g.loop ? '#7fe0e6' : g.h ? '#B9A0EA' : g.o <= 21 ? '#4FA6D8' : g.o <= 40 ? '#D4B32E' : g.o < 80 ? '#E58F4C' : '#58C77F';
 const N = C.gasName, today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const dateT = (s) => { if (!s) return 'No date'; const [y, m, d] = s.slice(0, 10).split('-'); return +d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y; };

@@ -62,7 +62,7 @@ eng(cfg) {
       if (switched && s > LAST) go(s, 1, 'Gas switch'); else if (switched) rows.push({ ph: 'Gas switch', d: s, m: 0, r: run, o: o2of(s, g), g, u: 0, c: rows[rows.length - 1].c });
       const aim = nx; if (cfg.fs && !first && s === F && s > LAST && line(x) <= P(aim) + 1e-9) F = Math.max(LAST, (Math.ceil(s / ST - 1e-9) - 1) * ST); let k = 0;
       const ch = []; let ct = cns; if (s <= F && need0) { atStop = true; setS(); } const bk = !AB || !AB.on ? null : g.n === 'LOOP' ? { ...g, s: AB.s } : g !== BOTTOM && P(s) * BOTTOM.o >= 0.18 ? BOTTOM : null;
-      if (s <= F) { let y = x; while (!over && ((s === F && k < 1 && need0) || line(y) > P(aim) + 1e-9)) { let u = g, wn = 'Stop'; if (bk && (cyc >= 0 || (AB.c && ct >= AB.c) || (AB.r && run + k * MT >= AB.r))) { cyc = Math.max(0, cyc); if (cyc >= AB.i - 1e-9) { let ok = true; if (cyc < AB.i + MT / 2) for (let w = y, q = 0; q < AB.b - 1e-9; q += MT) { w = seg(w, s, s, MT, bk); if (line(w) > P(s) + 1e-9) { ok = false; break; } } if (ok) { u = bk; wn = 'Air break'; } else cyc = AB.i - MT; } cyc = cyc + MT >= AB.i + AB.b - 1e-9 ? 0 : cyc + MT; } y = seg(y, s, s, MT, u); ct += MT / this.cnsM(o2of(s, u)) * 100; const l = ch[ch.length - 1]; if (l && l.w === wn) l.m += MT; else ch.push({ w: wn, u, m: MT }); k++; if (k * MT >= 2880) over = s; } }
+      if (s <= F) { let y = x; while (!over && ((s === F && k < 1 && need0) || line(y) > P(aim) + 1e-9)) { let u = g, wn = 'Stop'; if (bk && (cyc >= 0 || (AB.c && ct >= AB.c) || (AB.r && run + k * MT >= AB.r))) { cyc = Math.max(0, cyc); if (cyc >= AB.i - 1e-9) { let ok = true; if (!k || cyc < AB.i + MT - 1e-9) for (let w = y, q = 0, left = AB.i + AB.b - cyc; q < left - 1e-9; q += MT) { w = seg(w, s, s, MT, bk); if (line(w) > P(s) + 1e-9) { ok = false; break; } } if (ok) { u = bk; wn = 'Air break'; } else cyc = AB.i - MT; } cyc = cyc + MT >= AB.i + AB.b - 1e-9 ? 0 : cyc + MT; } y = seg(y, s, s, MT, u); ct += MT / this.cnsM(o2of(s, u)) * 100; const l = ch[ch.length - 1]; if (l && l.w === wn) l.m += MT; else ch.push({ w: wn, u, m: MT }); k++; if (k * MT >= 2880) over = s; } }
       k *= MT; if (k) { const g0 = g; for (const c of ch) { g = c.u; go(s, c.m, c.w); } g = g0; first = first || s; stops.push({ d: s, m: k, r: Math.round(run), g: g.n }); }
     }
     go(0, cur / (cfg.fin || 1), 'Ascent');
@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.6', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.7', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -308,8 +308,8 @@ function warnings(p0, a) {
     if ((cc || j || (d.tra && d.tra.i !== null)) && lo < 0.18 - 1e-9) W(all ? 1 : 0, (cc ? 'Bailout ' : '') + t.n + ' gives only ' + lo.toFixed(2) + ' bar of oxygen at ' + ld + ' m' + (all ? ', where this plan still breathes it.' : ', and you would breathe it there after losing a deco gas.')); });
   if (D > 55 && !B.h && !cc) W(1, gasName(B) + ' deeper than 55 m. Add helium for this depth.');
   d.deco.forEach((g, i) => { if (g.o < p.bottom.o) W(1, 'Deco gas ' + d.tanks[i + 1].n + ' has less oxygen than the ' + (cc ? 'bailout' : 'bottom') + ' gas. Check the mix.'); });
-  // Bailout with much more helium than the diluent: helium goes in faster than nitrogen comes out, so the ceiling can rise at the first stops. Both other planners give the same stops, so the schedule stays and the diver is warned.
-  if (cc) d.tanks.forEach((t) => { if (t.g.h - q.dl.h > 20) W(0, 'Bailout gas ' + t.n + ' has much more helium than the diluent ' + gasName(q.dl) + '. Helium goes in faster than nitrogen comes out, so during the first stops your ceiling can move a little deeper than you are. Choose a bailout gas closer to the diluent.'); });
+  // Bailout with much more helium than the diluent: helium goes in faster than nitrogen comes out, so the ceiling can rise at the first stops. The schedule stays: GasPlanner gives the same stops and Subsurface mostly too, but with over 40 points more helium it sometimes plans longer, once more than twice as long. So the diver is warned in red.
+  if (cc) d.tanks.forEach((t) => { if (t.g.h - q.dl.h > 20) W(1, 'Bailout gas ' + t.n + ' has much more helium than the diluent ' + gasName(q.dl) + '. Helium goes in faster than nitrogen comes out, so during the first stops your ceiling can move deeper than you are. Slate\'s stops can be too short with this gas: Subsurface can plan more than twice the time. Choose a bailout gas closer to the diluent.'); });
   a.tanks.forEach((t, j) => { if (j && !cc && !(t.end[0].used > 0.5)) W(2, t.n + ' is never breathed on this dive.'); });
   a.rows.forEach((z, i) => { if (z.ph !== 'Gas switch' || D < p.set.icd || !i) return; const y = a.rows[i - 1].g, h = 100 * (y.h - z.g.h), n = 100 * ((1 - z.g.o - z.g.h) - (1 - y.o - y.h)); if (y.h > 0.005 && (n > 20 || h > 15)) W(0, 'Switch at ' + z.d + ' m: helium down ' + Math.round(h) + ' points, nitrogen up ' + Math.max(0, Math.round(n)) + ' points. Risk of inner ear bends.'); });
   return w.sort((x, y) => (x.s === 1 ? 0 : x.s === 0 ? 1 : 2) - (y.s === 1 ? 0 : y.s === 0 ? 1 : 2));
