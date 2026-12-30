@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.7.7', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.7.8', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -268,10 +268,12 @@ function oxyFit(p0) { const d = new Dive(p0), p = d.p, k = d.L.length - 1, ok = 
 
 // Depth limits of a gas: oxygen, density 6.2 g/L and, with helium counted, the narcotic limit
 function info(g, po, set = DEF.set) { const P = (d) => 1.013 + d * 0.1005, mod = g.o === 100 && po >= 1.6 && po < 1.62 ? 6 : Math.floor(((po + (po > 1.5 && g.o > 45 ? 0.004 : 0)) * 100 / g.o - 1.013) / 0.1005 + 1e-6), dd = Math.floor((6.2 / den(g.o, g.h) - 1.013) / 0.1005); return { mod, dd, max: Math.min(mod, dd), min: g.o < 21 ? Math.max(0, Math.ceil((18 / g.o - 1.013 * Math.pow(1 - 2.25577e-5 * (set.alt || 0), 5.25588)) / (set.fr ? 0.0981 : 0.1005) - 1e-6)) : 0, end: (d) => Math.max(0, (P(d) * (100 - g.h) / 100 - 1.013) / 0.1005), dens: (d) => den(g.o, g.h) * P(d), po2: (d) => P(d) * g.o / 100 }; }
-// Decided list: 21/35, 18/45, 15/55, 50% and oxygen. The first bottom mix that fits the oxygen, density and narcotic limits.
+// The bottom mixes the app may propose, shallow to deep: the first one that fits the oxygen, density and narcotic limits is taken. Change the list here.
+// Air is only reached with an oxygen limit under 1.3 bar. EAN 32 was added on 30 December 2026: the owner rejected 21/35 for a 19 m dive. dil: the diluent when it is not the same gas.
+const MIX = [{ o: 32, h: 0, dil: { o: 21, h: 0 } }, { o: 21, h: 0 }, { o: 21, h: 35 }, { o: 18, h: 45 }, { o: 15, h: 55 }];
 function propose(d, mode, set = DEF.set) {
-  const list = [[21, 35], [18, 45], [15, 55]].map(([o, h]) => ({ o, h })), fit = (g) => { const i = info(g, set.po); return d <= i.max && i.end(d) <= set.nl + 0.05; }, b = list.find(fit) || list[2];
-  return { bottom: b, deco: d <= 21 ? [] : d < 40 ? [{ o: 50, h: 0 }] : [{ o: 50, h: 0 }, { o: 100, h: 0 }], fits: fit(b) };
+  const fit = (g) => { const i = info(g, set.po); return d <= i.max && i.end(d) <= set.nl + 0.05; }, b = MIX.find(fit) || MIX[MIX.length - 1], g = { o: b.o, h: b.h };
+  return { bottom: g, dil: { ...(b.dil || g) }, deco: d <= 21 ? [] : d < 40 ? [{ o: 50, h: 0 }] : [{ o: 50, h: 0 }, { o: 100, h: 0 }], fits: fit(b) };
 }
 // Every what-if: extra time and depth on the deepest level, with each deco gas lost and with none left
 function whatifs(p, steps) {
