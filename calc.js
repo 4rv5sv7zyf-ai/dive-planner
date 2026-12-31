@@ -75,7 +75,7 @@ eng(cfg) {
 }
 }
 // ---- Gas rules decided on 28 December 2026. No page code in here: runs in Node, in a page and in a worker. ----
-const VERSION = '0.8.6', FLOOR = 10, MIN10 = true, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
+const VERSION = '0.8.7', FLOOR = 10, MINDECO = true, KEYS = ['50%', '100%', 'D2', 'D3'], CAP = 480;
 const E0 = new Engine();
 // Reserve rules. Each says what stays in the tank when nothing goes wrong. Sixths keep two thirds: one sixth in, one sixth out.
 const RULES = ['thirds', 'sixths', 'halves', 'min', 'bar', 'pct', 'none'], RULESD = ['thirds', 'halves', 'bar', 'pct', 'none'];
@@ -86,7 +86,7 @@ const den = (o, h) => (o * 1.429 + h * 0.1786 + (100 - o - h) * 1.251) / 100;
 const DEF = {
   mode: 'oc', type: 'open', way: 'set', margin: 0, ret: 5, mark: null, tanks: 'Sidemount',
   levels: [{ d: 40, t: 30, on: true, n: '' }], bottom: { o: 21, h: 35, v: 22.2, bar: 200 }, deco: [{ o: 50, h: 0, v: 11.1, bar: 200, sw: 0 }],
-  res: { k: 'thirds', bar: 70, pct: 40, mr: 20, mt: 1 }, resd: null, tra: { k: 'auto', d: 0 }, // tra: travel gas, 'auto', 'none' or a carried gas such as '50/0', and the depth to leave it (0: its deepest safe depth by oxygen; gas density never decides a switch). resd: rule for the deco gases; null means the same as res
+  res: { k: 'thirds', bar: 70, pct: 40, mr: 20, mt: 1, mk: 10 }, resd: null, tra: { k: 'auto', d: 0 }, // tra: travel gas, 'auto', 'none' or a carried gas such as '50/0', and the depth to leave it (0: its deepest safe depth by oxygen; gas density never decides a switch). resd: rule for the deco gases; null means the same as res
   set: { gl: 40, gh: 80, last: 3, st: 3, mt: 60, fs: true, tv: false, dr: 10, ar: 10, sr: 10, fin: 10, ck: 4, ckd: 5, fr: false, alt: 0, adp: false, rb: 12, rd: 11, nl: 30, po: 1.4, warn: 50, cns: 100, otu: 300, icd: 80, ab: { on: false, c: 80, r: 0, i: 20, b: 5, s: 0.7 } },
   ccr: { dl: { o: 21, h: 35 }, ut: 'Electronic', vd: 3, vo: 3, bard: 200, baro: 200, spa: 0.7, spb: 1.3, spc: 1.3, sps: [], brw: 50, brd: 25, stl: 10, lpv: 5, mc: 2, df: 1, wl: 10, su: 5, wf: 'Diluent', sf: 'Own bottle', rx: 1.5, scr: 180, mbo: 'Moderate', mde: 'Rest' },
 };
@@ -96,7 +96,7 @@ const DEF = {
 const clean = (p) => {
   const N = (v, lo, hi, def) => { const x = v === '' || v === null || v === undefined ? NaN : Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : def; }, S = p.set || {}, D = DEF.set, A = S.ab || {}, q = p.ccr || {}, Q = DEF.ccr;
   const mix = (g, def) => { const o = N(g && g.o, 1, 100, def.o); return { o, h: N(g && g.h, 0, 100 - o, 0) }; }, tank = (g, def) => ({ ...g, ...mix(g, def), v: N(g && g.v, 0.5, 200, def.v), bar: N(g && g.bar, 1, 400, def.bar), ...(g && g.n ? { n: Math.round(N(g.n, 1, 12, 1)) } : {}) });
-  const rule = (q, list) => ({ k: q && list.includes(q.k) ? q.k : 'thirds', bar: N(q && q.bar, 0, 400, 70), pct: N(q && q.pct, 0, 95, 40), mr: N(q && q.mr, 5, 100, 20), mt: N(q && q.mt, 0, 30, 1) });
+  const rule = (q, list) => ({ k: q && list.includes(q.k) ? q.k : 'thirds', bar: N(q && q.bar, 0, 400, 70), pct: N(q && q.pct, 0, 95, 40), mr: N(q && q.mr, 5, 100, 20), mt: N(q && q.mt, 0, 30, 1), mk: N(q && q.mk, 0, 200, 10) });
   const lv = (p.levels && p.levels.length ? p.levels : DEF.levels).map((l) => ({ ...l, d: N(l.d, 1, 200, 40), t: N(l.t, 1, 1440, 1) }));
   const out = { ...DEF, ...p, levels: lv, ret: N(p.ret, 0, 1440, DEF.ret), bottom: tank(p.bottom, DEF.bottom), deco: (p.deco || []).map((g) => ({ ...tank(g, DEF.deco[0]), sw: N(g.sw, 0, 200, 0) })), res: rule(p.res, p.mode === 'ccr' ? RULES.filter((x) => x !== 'min') : RULES) };
   out.resd = rule(p.resd || { ...out.res, k: ['min', 'sixths'].includes(out.res.k) ? 'thirds' : out.res.k }, RULESD);
@@ -138,11 +138,10 @@ class Dive {
   need(t, keep, lit) { return this.c.gP(this.c.gL(keep, t.v, t.g) + lit, t.v, t.g); } // pressure needed for these litres with `keep` bar left
   // Minimum gas: two divers on one supply, from time t0 of this dive to the next gas, with some minutes to solve the problem first.
   // `extra` is what that costs above the diver's own plan, so it is the pressure left at the end when nothing goes wrong.
-  // MIN10 (0.7.5): the two divers also end with 10 bar. MINDECO: the minutes to solve the problem count for their decompression, so their way up is that of a dive `mt` minutes longer.
-  // Both are the careful reading, chosen while the owner is asked. Set to false to go back to 0.7.4.
+  // `mk` (0.8.7, asked by the owner): the pressure left when the two divers are done, 0 to 200 bar, starts at 10, the fixed value since 0.7.5. The diver's own plan, and every plan after a loss, still ends with 10 bar whatever it is. MINDECO: the minutes to solve the problem count for their decompression, so their way up is that of a dive `mt` minutes longer.
   minGas(r, t0, d0, r2 = r, t2 = t0) {
     const q = this.p.res, P = this.e.P, t = this.tanks[0], ten = this.c.gL(FLOOR, t.v, t.g), after = (x, from, f) => { let m = 0, d = 0; for (const z of x.rows) { if (z.g.n === '32%' && z.r > from + 1e-9) m += f(z, d); d = z.d; } return m; };
-    const lit = 2 * q.mr * (q.mt * P(d0) + after(r2, t2, (z, d) => z.m * (P(d) + P(z.d)) / 2)), own = after(r, t0, (z) => z.u), extra = Math.max(ten, lit - own + (MIN10 ? ten : 0)); return { lit, extra, raw: lit - own, bar: this.c.gP(extra, t.v, t.g) };
+    const lit = 2 * q.mr * (q.mt * P(d0) + after(r2, t2, (z, d) => z.m * (P(d) + P(z.d)) / 2)), own = after(r, t0, (z) => z.u), extra = Math.max(ten, lit - own + this.c.gL(q.mk, t.v, t.g)); return { lit, extra, raw: lit - own, bar: this.c.gP(extra, t.v, t.g) };
   }
   // The same dive with the minutes to solve the problem added where the turn is, or on the last level when at is the last one.
   later(L, at) { return L.map((l, i) => i === at ? { d: l.d, t: l.t + this.p.res.mt } : l); }
@@ -286,7 +285,7 @@ function analyse(p0) {
   out.falls = m.longest > m.t && !m.cap && m.longestTtsX < m.ttsX - 0.99 ? { d: m.d, t: m.longest } : null;
   Object.assign(out, { maxTtsX: mx, maxTts: m.longest ? dn(mx) : null, maxAt: m.longest, maxCap: m.cap, xrTtsX: xr.tts, xrTts: xr.tts === null ? null : dn(xr.tts), xrAt: xr.t, xrCap: !!xr.cap });
   out.fails = d.fails(L); out.valid = !out.fails.length; out.failText = [...new Set(out.fails.map((f) => whyText(d, f)))]; out.last = L.length - 1; const gl = d.longest(out.last); out.longest = gl.t; out.longestTts = gl.t ? min(gl.tts) : null; out.longestCap = gl.cap; out.limitText = out.levels[out.last].limitText;
-  out.resK = d.cc && p.res.k === 'min' ? 'thirds' : p.res.k; out.tanks = d.tanks.map((t, j) => { const row = [], kp = d.keep(t, L, RW), res = kp.ret; for (let i = -1; i < d.deco.length; i++) { if (t.i === i && i >= 0) { row.push({ lost: i, gone: true }); continue; } const r = d.run(L, RW, i, d.cc), left = d.bar(t, r.used[t.key]); row.push({ lost: i, used: r.used[t.key], leftX: left, left: dnBar(left), ok: left >= (i < 0 ? res : FLOOR) - 1e-9, tts: min(r.tts) }); } const per = (keep) => d.c.gL(t.bar, 1, t.g) - d.c.gL(keep, 1, t.g), one = d.c.gL(t.bar, 1, t.g), needV = d.min && !j ? Math.max(...row.map((e) => e.gone || !(e.used > 0) ? 0 : e.used / per(FLOOR)), ...L.map((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)), r = d.run(M, Q, -1); return (r.used['32%'] + d.keep(t, M, Q).raw) / (MIN10 ? per(FLOOR) : one); })) : Math.max(...row.concat(d.cc ? L.slice(1).flatMap((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)); return row.map((e) => e.gone ? e : { lost: e.lost, used: d.run(M, Q, e.lost, true).used[t.key] }); }) : []).map((e) => e.gone || !(e.used > 0) ? 0 : per(e.lost < 0 ? res : FLOOR) > 0 ? e.used / per(e.lost < 0 ? res : FLOOR) : Infinity)); const tl = j ? null : d.tankLoss(L); return { needV: tl ? Math.max(needV, tl.need / per(FLOOR)) : needV, n: t.n, key: t.key, num: t.num, g: t.g, v: t.v, bar: t.bar, lit: t.lit, resX: res, res: Math.ceil(res - 1e-6), end: row }; });
+  out.resK = d.cc && p.res.k === 'min' ? 'thirds' : p.res.k; out.tanks = d.tanks.map((t, j) => { const row = [], kp = d.keep(t, L, RW), res = kp.ret; for (let i = -1; i < d.deco.length; i++) { if (t.i === i && i >= 0) { row.push({ lost: i, gone: true }); continue; } const r = d.run(L, RW, i, d.cc), left = d.bar(t, r.used[t.key]); row.push({ lost: i, used: r.used[t.key], leftX: left, left: dnBar(left), ok: left >= (i < 0 ? res : FLOOR) - 1e-9, tts: min(r.tts) }); } const per = (keep) => d.c.gL(t.bar, 1, t.g) - d.c.gL(keep, 1, t.g), needV = d.min && !j ? Math.max(...row.map((e) => e.gone || !(e.used > 0) ? 0 : e.used / per(FLOOR)), ...L.map((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)), r = d.run(M, Q, -1); return (r.used['32%'] + d.keep(t, M, Q).raw) / per(p.res.mk); })) : Math.max(...row.concat(d.cc ? L.slice(1).flatMap((_, n) => { const M = L.slice(0, n + 1), Q = d.R(d.sum(M)); return row.map((e) => e.gone ? e : { lost: e.lost, used: d.run(M, Q, e.lost, true).used[t.key] }); }) : []).map((e) => e.gone || !(e.used > 0) ? 0 : per(e.lost < 0 ? res : FLOOR) > 0 ? e.used / per(e.lost < 0 ? res : FLOOR) : Infinity)); const tl = j ? null : d.tankLoss(L); return { needV: tl ? Math.max(needV, tl.need / per(FLOOR)) : needV, n: t.n, key: t.key, num: t.num, g: t.g, v: t.v, bar: t.bar, lit: t.lit, resX: res, res: Math.ceil(res - 1e-6), end: row }; });
   const o = d.oxy(L); out.cnsX = o.cns; out.otuX = o.otu; out.cns = Math.round(o.cns); out.otu = Math.round(o.otu); out.oxyOver = o.cns > p.set.cns || o.otu > p.set.otu;
   out.runX = whole.run; out.run = min(whole.run); out.ttsX = whole.tts; out.tts = min(whole.tts); out.first = whole.first; out.stops = whole.stops; out.rows = whole.rows; out.leaveX = whole.leave; out.over = whole.over; out.brk = whole.brk; out.loop = d.loop(L); out.d = Math.max(...L.map((l) => l.d)); out.tra = d.tra;
   // On a valid dive a shown TTS never reads higher than the shown limit, which is rounded down
