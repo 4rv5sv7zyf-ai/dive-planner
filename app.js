@@ -1,7 +1,7 @@
 {
 const C = window.Calc, I = window.DiveImport, $ = (s) => document.querySelector(s), clone = (x) => JSON.parse(JSON.stringify(x));
 const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const APP = '0.16.2', NOT = 'Not cleared for real diving yet', uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const APP = '0.16.3', NOT = 'Not cleared for real diving yet', uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const COL = (g) => g.loop ? '#7fe0e6' : g.h ? '#B9A0EA' : g.o <= 21 ? '#4FA6D8' : g.o <= 40 ? '#D4B32E' : g.o < 80 ? '#E58F4C' : '#58C77F';
 const N = C.gasName, today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const dateT = (s) => { if (!s) return 'No date'; const [y, m, d] = s.slice(0, 10).split('-'); return +d + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + y; };
@@ -282,11 +282,11 @@ const slateAl = (a) => [!a.valid && ['This plan fails the gas test', 'Do not use
 // Minutes of a stop are never shown shorter than they are: one decimal, rounded up. Whole minutes stay whole.
 const up1 = (m) => Math.ceil(m * 10 - 1e-6) / 10, mins = (z) => ['Stop', 'Gas switch', 'Air break'].includes(z.ph) ? String(up1(z.m)) : num(z.m);
 // Minutes that Run holds but the Stop column does not show
-const inRun = (p, a) => { const l = [p.set.ck > 0 && ckT(p, a), p.deco.length && '1 min at each gas switch deeper than the last stop'].filter(Boolean); return l.length ? ` Counted in Run, not in Stop: ${l.join(', and ')}.` : ''; };
+const inRun = (p, a) => (p.deco.length ? ' Stop includes 1 min for each gas switch deeper than the last stop.' : '') + (p.set.ck > 0 ? ` Counted in Run, not in Stop: ${ckT(p, a)}.` : '');
 function tradRun(d, L, lost, bail) {
   const r = d.run(L, d.R(d.sum(L)), lost, bail); if (r.over || r.brk > 0.05 || r.assumed) return { bad: true, rows: [] };
   const nm = (k) => k === 'LOOP' ? 'Loop' : d.tanks.find((t) => t.key === k).n, rows = []; let seg = 0, q = null;
-  const start = r.rows.some((z) => z.ph === 'Switch'); for (const z of r.rows) { const lv = z.ph === 'Level'; if (start && ['Safety check', 'Switch'].includes(z.ph)) { const w = z.ph === 'Switch'; rows.push({ d: z.d, lv: false, pre: true, m: z.m, sw: w ? nm(z.g.n) : '', run: z.r, seg: 0, g: nm(z.g.n) }); continue; } if (!lv && !['Stop', 'Gas switch', 'Air break'].includes(z.ph)) continue; if (!q || q.d !== z.d || q.lv !== lv) { if (q && q.lv) seg++; q = { d: z.d, lv, m: 0, sw: '', run: 0, seg, g: nm(z.g.n) }; rows.push(q); } if (z.ph === 'Gas switch') q.sw = nm(z.g.n); else q.m += z.m; q.run = z.r; }
+  const start = r.rows.some((z) => z.ph === 'Switch'); for (const z of r.rows) { const lv = z.ph === 'Level'; if (start && ['Safety check', 'Switch'].includes(z.ph)) { const w = z.ph === 'Switch'; rows.push({ d: z.d, lv: false, pre: true, m: z.m, sw: w ? nm(z.g.n) : '', run: z.r, seg: 0, g: nm(z.g.n) }); continue; } if (!lv && !['Stop', 'Gas switch', 'Air break'].includes(z.ph)) continue; if (!q || q.d !== z.d || q.lv !== lv) { if (q && q.lv) seg++; q = { d: z.d, lv, m: 0, sw: '', run: 0, seg, g: nm(z.g.n) }; rows.push(q); } if (z.ph === 'Gas switch') q.sw = nm(z.g.n); q.m += z.m; /* the minute of the switch is part of Stop, as in Review (owner, 31 December 2026) */ q.run = z.r; }
   rows.forEach((z) => { z.m = z.lv ? Math.round(z.m) : up1(z.m); z.run = Math.round(z.run); }); const u = d.cc && !bail ? d.run(L, d.R(d.sum(L)), -1, true) : r; return { leave: Math.round(r.leave), run: Math.round(r.run), tts: Math.round(r.tts), rows, low: d.tanks.some((t, i) => !(lost >= 0 && t.i === lost) && d.bar(t, u.used[t.key]) < 10) && (u !== r ? 'Bailout too small' : 'Not enough gas') }; }
 // Several schedules side by side: one row for each depth used by any of them
 function tradMulti(cols, end, many) { const K = new Map(); cols.forEach((c, i) => c.s.rows.filter((z) => !z.pre).forEach((z) => { const k = z.seg + (z.lv ? 'L' : ':' + z.d); if (!K.has(k)) K.set(k, { seg: z.seg, lv: z.lv, d: z.d, label: z.lv ? many ? 'Level ' + (z.seg + 1) : 'Leave' : String(z.d), cells: cols.map(() => null) }); K.get(k).cells[i] = z; }));
