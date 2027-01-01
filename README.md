@@ -2,7 +2,7 @@
 
 A dive planning web app for a phone. It works without internet after the first visit, and plans stay on the device.
 
-**Not cleared for real diving yet.** It has only been compared with two other planners by its own makers. Do not use it to plan a real dive.
+**In its trial period.** It has only been compared with two other planners by its own makers. Do not use it as the only plan for a dive: compare every plan with your normal planner.
 
 These files are built. Do not edit them here: the next version replaces them.
 
